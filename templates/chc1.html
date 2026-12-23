@@ -92,6 +92,9 @@
   <label class="bo">Margen USDT<input id="margin" type="number" value="1" min="0.1" step="0.1"></label>
   <label class="bo">Apalanc. x<input id="lev" type="number" value="10" min="1" max="125"></label>
   <label class="chk bo"><input id="dyn" type="checkbox" checked>TP dinámico</label>
+  <label class="chk bo" title="Cierra la posición solo cuando va ganando lo suficiente para cubrir comisiones + colchón. Nunca cierra en pérdida (las pérdidas las corta el SL)."><input id="scalp" type="checkbox">Scalp</label>
+  <label class="bo">Comis. %/lado<input id="fee" type="number" value="0.05" min="0" step="0.01"></label>
+  <label class="bo">Colchón %<input id="buf" type="number" value="0.05" min="0" step="0.01"></label>
   <label class="ao">API Key<input id="key" type="password" autocomplete="off" title="Solo vive en esta pestaña; no se guarda."></label>
   <label class="ao">API Secret<input id="sec" type="password" autocomplete="off" title="Solo vive en esta pestaña; no se guarda."></label>
   <button id="start">▶ INICIAR</button>
@@ -570,7 +573,7 @@ async function maybeEnter(op, closed, price){
   if (cfg.mode === 'sim') return log(`[SIM] ${lado} ${op.tipo} qty ${qty} ~${price} | SL ${slp} | TP ${tpp}`);
 
   await api('POST', '/fapi/v1/leverage', {symbol: cfg.sym, leverage: cfg.lev});
-  try { await api('POST', '/fapi/v1/marginType', {symbol: cfg.sym, marginType: 'ISOLATED'}); } catch (e) {}
+  try { await api('POST', '/fapi/v1/marginType', {symbol: cfg.sym, marginType: 'CROSSED'}); } catch (e) {}
   const o = await api('POST', '/fapi/v1/order', {symbol: cfg.sym, side: d > 0 ? 'BUY' : 'SELL', type:'MARKET', quantity: qty, newOrderRespType:'RESULT', ...ps(d)});
   const entry = +o.avgPrice || price;
   log(`ABRE ${lado} ${op.tipo} qty ${qty} @ ${entry}`);
@@ -584,6 +587,14 @@ async function maybeEnter(op, closed, price){
 async function manage(price, v){
   const live = await getPos();
   if (!live){ log('Posición cerrada (SL, TP o manual).'); await cancelAll(); st = null; $('close').disabled = true; return; }
+  if (cfg.scalp){                                   // cierra solo si la ganancia cubre comisiones + colchón
+    const gain = (price - st.entry) * st.d;
+    if (gain >= st.entry * (2 * cfg.fee + cfg.buf) / 100){
+      const q = Math.abs(+live.positionAmt).toFixed(dec(info.step));
+      log(`SCALP: +${(gain / st.entry * 100).toFixed(3)}% del precio cubre comisiones (${(2 * cfg.fee).toFixed(2)}%) + colchón (${cfg.buf}%). Cierro a mercado.`);
+      await closeMkt(st.d, q); st = null; $('close').disabled = true; return;
+    }
+  }
   if (!cfg.dyn) return;
   const d = st.d, qty = Math.abs(+live.positionAmt).toFixed(dec(info.step));
   if (!st.armed){
@@ -628,7 +639,7 @@ async function cycle(){
 
 // ---------------------------------------------------------------- controles
 function readCfg(){
-  return {sym: $('symbol').value.trim().toUpperCase(), tf: $('interval').value, margin: +$('margin').value, lev: Math.round(+$('lev').value), mode: $('mode').value, dyn: $('dyn').checked};
+  return {sym: $('symbol').value.trim().toUpperCase(), tf: $('interval').value, margin: +$('margin').value, lev: Math.round(+$('lev').value), mode: $('mode').value, dyn: $('dyn').checked, scalp: $('scalp').checked, fee: +$('fee').value || 0, buf: +$('buf').value || 0};
 }
 $('mode').onchange = () => { document.body.dataset.mode = $('mode').value; };
 
