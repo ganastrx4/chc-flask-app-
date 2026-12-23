@@ -697,5 +697,179 @@ window.onload = async () => {
   await cycle(); chart.timeScale().fitContent();
 };
 </script>
+<script>
+// Mejoras SMC: entradas/TP límite, penúltimo FVG y volumen en vivo.
+let pend = null, flow = null, flowT = null;
+const ORD = '/fapi/v1/order';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+$('scalp').parentNode.lastChild.textContent = 'Scalp por volumen';
+$('start').insertAdjacentHTML('beforebegin', '<label class="bo">Extra mercado USDT<input id="xm" type="number" value="0" min="0" step="0.5"></label><label class="bo">Volumen x<input id="vx" type="number" value="1.8" min="1.1" step="0.1"></label><button id="add" class="bo">+ MERCADO</button>');
+document.querySelector('.chips').insertAdjacentHTML('beforeend', '<span>VOLUMEN<b id="cVol">—</b></span>');
+
+const readCfg0 = readCfg;
+readCfg = () => ({...readCfg0(), xm: +$('xm').value || 0, vx: +$('vx').value || 1.8});
+const halt0 = halt;
+halt = () => { clearInterval(flowT); halt0(); };
+async function cancelOrd(id){ try { await api('DELETE', ORD, {symbol: cfg.sym, orderId: id}); } catch (e) {} }
+const cancelAll0 = cancelAll;
+cancelAll = async () => { await cancelAll0(); if (st && st.tpId) await cancelOrd(st.tpId); };
+const opinion0 = opinion;
+opinion = P => {
+  const o = opinion0(P);
+  if (flow){ o.F.push(['Volumen en vivo', clip(flow.delta * Math.min(flow.ratio, 2)), 1.5]); o.S = score(o.F); o.d = o.S >= TH ? 1 : o.S <= -TH ? -1 : 0; }
+  return o;
+};
+
+const book = () => api('GET', '/fapi/v1/ticker/bookTicker', {symbol: cfg.sym}, false);
+const limit = (side, qty, price, tif, extra) => api('POST', ORD, {symbol: cfg.sym, side, type:'LIMIT', timeInForce: tif, quantity: qty, price, newOrderRespType:'RESULT', ...extra});
+const onlyClose = d => hedge ? ps(d) : {reduceOnly:'true'};
+const tpOrder = (d, qty, price) => limit(d > 0 ? 'SELL' : 'BUY', qty, price, 'GTC', onlyClose(d));
+const posQty = p => Math.abs(+p.positionAmt).toFixed(dec(info.step));
+
+// Penúltimo FVG sin rellenar, a favor de la señal, entre el SL y el precio
+function penFvg(v, d, sl, price){
+  const z = [];
+  for (let i = 2; i < v.length; i++){
+    if (!(d > 0 ? v[i-2].high < v[i].low : v[i-2].low > v[i].high)) continue;
+    const near = d > 0 ? v[i].low : v[i].high, far = d > 0 ? v[i-2].high : v[i-2].low;
+    if (v.slice(i + 1).some(c => d > 0 ? c.low <= far : c.high >= far)) continue;
+    if ((near - sl) * d > 0 && (price - near) * d > 0) z.push(near);
+  }
+  return z.length > 1 ? z[z.length - 2] : null;
+}
+
+async function protect(d, qty, entry, sl, tp, t){
+  let slId;
+  try { slId = await algo(d, 'STOP_MARKET', sl); }
+  catch (e) { log('No pude poner el SL (' + e.message + '). Cierro por seguridad.'); await closeMkt(d, qty); return; }
+  st = {d, qty, entry, tp: +tp, slId, tpId: null, exSl: +sl, armed: false, peak: null, floor: null, t};
+  $('close').disabled = false;
+  if (!cfg.dyn){ try { st.tpId = (await tpOrder(d, qty, tp)).orderId; } catch (e) { log('No pude poner el TP límite: ' + e.message); } }
+}
+
+maybeEnter = async (op, closed, price) => {
+  if (pend) return checkPend(price, op);
+  if (!op || op.estado !== 'ABIERTA' || op.t === lastT) return;
+  const d = op.dir, last = closed[closed.length - 1];
+  const fresh = op.t === last.time && Date.now() - (op.t * 1000 + TFMS[cfg.tf]) <= Math.min(60000, TFMS[cfg.tf] * 0.25);
+  const strong = flow && flow.ratio >= cfg.vx && Math.abs(flow.delta) >= 0.2 ? Math.sign(flow.delta) : 0;
+  if (strong === -d) return;                       // volumen fuerte en contra: esperar
+  const market = fresh && strong === d;
+  let px = price;
+  if (!fresh){ px = penFvg(closed, d, op.sl, price); if (px === null) return; }
+  else if (!market){ const b = await book(); px = +(d > 0 ? b.bidPrice : b.askPrice); }
+  lastT = op.t;
+  const risk = Math.abs(px - op.sl);
+  if ((px - op.sl) * d <= 0 || (price - op.sl) * d <= 0) return log('Señal omitida: el precio ya pasó el stop.');
+  if (risk / px * cfg.lev >= 0.9) return log('Señal omitida: el SL queda casi en la liquidación.');
+  if (cfg.mode !== 'sim' && await getPos()) return log('Señal omitida: ya hay una posición abierta.');
+  const qty = rq((cfg.margin + (market ? cfg.xm : 0)) * cfg.lev / px, info.step);
+  if (+qty < +info.minQty || +qty * px < info.minNot) return log(`Margen muy bajo: mínimo ${info.minNot} USDT de notional.`);
+  const entry = rp(px, info.tick), slp = rp(op.sl, info.tick), tpp = rp(px + d * RR * risk, info.tick);
+  const txt = `${d > 0 ? 'LONG' : 'SHORT'} ${market ? 'MERCADO (volumen fuerte)' : fresh ? 'LÍMITE' : 'LÍMITE en penúltimo FVG'} ${qty} @ ${entry} | SL ${slp} | TP ${tpp}`;
+  if (cfg.mode === 'sim') return log('[SIM] ' + txt);
+  await api('POST', '/fapi/v1/leverage', {symbol: cfg.sym, leverage: cfg.lev});
+  try { await api('POST', '/fapi/v1/marginType', {symbol: cfg.sym, marginType: 'CROSSED'}); } catch (e) {}
+  const side = d > 0 ? 'BUY' : 'SELL';
+  if (market){
+    const o = await api('POST', ORD, {symbol: cfg.sym, side, type:'MARKET', quantity: qty, newOrderRespType:'RESULT', ...ps(d)});
+    log('ABRE ' + txt); return protect(d, qty, +o.avgPrice || price, slp, tpp, op.t);
+  }
+  const o = await limit(side, qty, entry, 'GTX', ps(d));   // GTX = solo maker
+  if (o.status === 'EXPIRED') return log('La límite habría entrado como taker y Binance la rechazó.');
+  pend = {id: o.orderId, d, sl: slp, tp: tpp, t: op.t, exp: Date.now() + (fresh ? 3 : 10) * TFMS[cfg.tf]};
+  log('Orden puesta: ' + txt);
+};
+
+async function checkPend(price, op, kill){
+  const p = pend, q = () => api('GET', ORD, {symbol: cfg.sym, orderId: p.id});
+  let o = await q();
+  const open = () => o.status === 'NEW' || o.status === 'PARTIALLY_FILLED';
+  const dead = kill || (price - p.sl) * p.d <= 0 || (price - p.tp) * p.d >= 0 || Date.now() > p.exp || !op || op.dir !== p.d || op.estado !== 'ABIERTA';
+  if (o.status === 'NEW' && !dead) return;
+  if (open()){ await cancelOrd(p.id); o = await q(); if (open()) return; }
+  pend = null;
+  if (+o.executedQty > 0){ log(`Límite ejecutada: ${o.executedQty} @ ${o.avgPrice}`); await protect(p.d, o.executedQty, +o.avgPrice, p.sl, p.tp, p.t); }
+  else log('Límite cancelada sin ejecutarse.');
+}
+
+// Salida maker; si en 3 s no se llena, el resto sale a mercado
+async function closeLimit(d, qty){
+  try {
+    const b = await book(), o = await limit(d > 0 ? 'SELL' : 'BUY', qty, d > 0 ? b.askPrice : b.bidPrice, 'GTX', onlyClose(d));
+    await sleep(3000); await cancelOrd(o.orderId);
+  } catch (e) { log('Salida límite falló: ' + e.message); }
+  const live = await getPos();
+  if (live) await closeMkt(d, posQty(live)); else await cancelAll();
+}
+
+// El scalp antiguo se sustituye por el de volumen
+const manage0 = manage;
+manage = async (price, v) => {
+  const s = cfg.scalp; cfg.scalp = false;
+  try { await manage0(price, v); } finally { cfg.scalp = s; }
+};
+
+async function readFlow(){
+  try {
+    const t = await api('GET', '/fapi/v1/aggTrades', {symbol: cfg.sym, limit: 1000}, false);
+    const now = Date.now() + off, cut = now - 10000, from = Math.max(t[0].T, now - 130000), span = (cut - from) / 1000;
+    if (span < 10){ flow = null; $('cVol').textContent = 'muy rápido para medir'; return; }
+    let buy = 0, sell = 0, base = 0;
+    t.forEach(x => { if (x.T >= cut){ if (x.m) sell += +x.q; else buy += +x.q; } else if (x.T >= from) base += +x.q; });
+    const tot = buy + sell;
+    flow = {ratio: base ? (tot / 10) / (base / span) : 0, delta: tot ? (buy - sell) / tot : 0};
+    $('cVol').textContent = `${flow.ratio.toFixed(1)}x · ${flow.delta >= 0 ? 'compra' : 'venta'} ${Math.abs(flow.delta * 100).toFixed(0)}%`;
+    $('cVol').style.color = flow.delta >= 0 ? '#10b981' : '#ef4444';
+    if (!botOn || !st || !cfg.scalp || busy) return;
+    const d = st.d, favor = flow.delta * d;
+    if (favor > 0) st.vmax = Math.max(st.vmax || 0, flow.ratio);
+    const giro = flow.ratio >= cfg.vx && favor <= -0.2;               // golpe de volumen en contra
+    const seco = st.vmax >= cfg.vx && flow.ratio < st.vmax * 0.4;     // el impulso se apagó
+    if (!giro && !seco) return;
+    busy = true;
+    try {
+      const b = await book(), price = +(d > 0 ? b.askPrice : b.bidPrice);
+      if ((price - st.entry) * d < st.entry * (2 * cfg.fee + cfg.buf) / 100) return;
+      const live = await getPos();
+      if (!live) return;
+      log(`SCALP: ${giro ? 'volumen en contra' : 'volumen agotado'}. Salgo.`);
+      await closeLimit(d, posQty(live)); st = null; $('close').disabled = true;
+    } finally { busy = false; }
+  } catch (e) { flow = null; $('cVol').textContent = 'sin datos'; log('Volumen: ' + e.message); }
+}
+
+$('add').onclick = async () => {
+  if (!st || busy || !(cfg.xm > 0)) return log('Para agregar: pon "Extra mercado" antes de INICIAR y ten una posición del bot.');
+  if (!confirm(`¿Agregar ${cfg.xm} USDT x${cfg.lev} a mercado?`) || !st) return;
+  busy = true;
+  try {
+    const d = st.d, b = await book(), qty = rq(cfg.xm * cfg.lev / +b.askPrice, info.step);
+    await api('POST', ORD, {symbol: cfg.sym, side: d > 0 ? 'BUY' : 'SELL', type:'MARKET', quantity: qty, ...ps(d)});
+    const live = await getPos();
+    st.entry = +live.entryPrice; st.qty = posQty(live);
+    if (st.tpId){ await cancelOrd(st.tpId); st.tpId = (await tpOrder(d, st.qty, rp(st.tp, info.tick))).orderId; }
+    log(`Agregado ${qty}. Entrada promedio ${st.entry}. El SL cubre toda la posición.`);
+  } catch (e) { log('No pude agregar: ' + e.message); }
+  finally { busy = false; }
+};
+
+const start0 = $('start').onclick;
+$('start').onclick = async () => {
+  if (pend) return alert('Hay una orden pendiente. Revísala en Binance y recarga la página.');
+  clearInterval(flowT); flow = null;
+  await start0();
+  if (timer) flowT = setInterval(readFlow, 2000);
+};
+const stop0 = $('stop').onclick;
+$('stop').onclick = async () => {
+  botOn = false; halt();
+  while (busy) await sleep(200);
+  if (pend) try { await checkPend(+lastCandlesData.at(-1)[4], null, true); } catch (e) { log('REVISA EN BINANCE la orden pendiente: ' + e.message); }
+  stop0();
+};
+window.onbeforeunload = e => { if (pend) e.preventDefault(); };
+</script>
 </body>
 </html>
