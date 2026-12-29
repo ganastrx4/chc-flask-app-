@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Binance Futures - Bot Autónomo Total (CHARLYCOIN Fix -1102)</title>
+<title>Binance Futures - Bot Autónomo Total (Fix -1102)</title>
 <script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"></script>
 <style>
 :root{--bg-dark:#0b0e11;--bg-panel:#161a1e;--bg-input:#2b3139;--border:#2b3139;--text-main:#eaecef;--text-muted:#848e9c;--green:#0ecb81;--red:#f6465d;--yellow:#fcd535}
@@ -14,7 +14,7 @@ header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:cen
 input,select,button{background:var(--bg-input);border:1px solid #3c444d;color:var(--text-main);padding:7px 10px;border-radius:5px;font-size:.86rem}
 button{cursor:pointer;font-weight:600}button:disabled{opacity:.4;cursor:not-allowed}.btn-yellow{background:var(--yellow);color:#0b0e11;border:0}
 .grid-container{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}.panel{background:var(--bg-panel);border:1px solid var(--border);border-radius:8px;padding:15px;display:flex;flex-direction:column;gap:10px}
-.panel-1{grid-column:span 3}.panel-2{grid-column:span 4}.panel-3{grid-column:span 5}.panel-4{grid-column:span 12}
+.panel-1{grid-column:span 4}.panel-2{grid-column:span 4}.panel-3{grid-column:span 4}.panel-4{grid-column:span 12}
 @media(max-width:1250px){.panel-1,.panel-2,.panel-3{grid-column:span 12}}@media(max-width:900px){.chart-layout{grid-template-columns:1fr!important}}
 .panel-header{font-size:.9rem;font-weight:700;color:var(--yellow);border-bottom:1px solid var(--border);padding-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:6px}
 .data-row{display:flex;justify-content:space-between;font-size:.84rem;padding:2px 0}.data-row span:first-child{color:var(--text-muted)}.data-row span:last-child{font-weight:600;font-family:monospace}
@@ -50,23 +50,30 @@ button{cursor:pointer;font-weight:600}button:disabled{opacity:.4;cursor:not-allo
 </header>
 <div class="grid-container">
 <section class="panel panel-1">
- <div class="panel-header"><span>1. PAR Y CONFIGURACIÓN</span><span id="live-price-tag" style="color:var(--green)">--</span></div>
+ <div class="panel-header"><span>1. PAR, CONFIGURACIÓN Y ANÁLISIS</span><span id="live-price-tag" style="color:var(--green)">--</span></div>
  <div style="display:flex;gap:8px"><input id="symbolInput" value="1000PEPEUSDT" style="flex:1;text-transform:uppercase"><input type="number" id="leverageInput" value="75" min="1" max="125" style="width:72px"></div>
  <small style="color:var(--text-muted)">Presiona ENTER en el par.</small>
- <div class="highlight-box"><div style="font-size:.75rem;color:var(--text-muted)">MARGEN BASE INICIAL (BOT)</div><div class="highlight-value" id="botBaseMarginDisplay">0.27 USDT / lado</div></div>
+ <div class="highlight-box"><div style="font-size:.75rem;color:var(--text-muted)">MARGEN BASE INICIAL (BOT)</div><div class="highlight-value" id="botBaseMarginDisplay">0.07 USDT / lado</div></div>
  <div><div class="data-row"><span>Par:</span><span id="info-symbol">--</span></div><div class="data-row"><span>Min Notional:</span><span id="info-notional">--</span></div><div class="data-row"><span>Step Size:</span><span id="info-minqty">--</span></div><div class="data-row"><span>Tick Size:</span><span id="info-ticksize">--</span></div><div class="data-row"><span>Apalancamiento:</span><span id="info-lev">75x</span></div></div>
+ <div class="tf-bar" id="anTf"></div>
+ <table class="positions-mini-table"><tbody id="anTabla"><tr><td>Analizando…</td></tr></tbody></table>
+ <div class="ai-signal-box" id="anSenal">—</div>
 </section>
 <section class="panel panel-2">
- <div class="panel-header"><span>2. EQUILIBRIO MANUAL (PARCIAL)</span><span id="active-pair-p2">XAUUSDT</span></div>
- <div style="display:flex;gap:8px"><div style="flex:1"><label>Monto USDT (Aumento/Recorte):</label><input type="number" id="usdtAmount" placeholder="Ej. 10" step=".01" min="0" style="width:100%"></div><div style="width:110px"><label>Porcentaje:</label><select id="adjustPctSelect" style="width:100%"><option value="1">100%</option><option value=".75">75%</option><option value=".50" selected>50%</option><option value=".25">25%</option></select></div></div>
- <div class="data-row"><span>Nocional Ajuste:</span><span id="est-position-usdt">0.00 USDT</span></div><div class="data-row"><span>Contratos de ajuste:</span><span id="est-contracts">0</span></div>
- <label>Controles de Equilibrado Parcial:</label>
- <div class="trade-buttons-grid"><button class="btn-long-add" onclick="modifyPartialPosition('LONG','ADD')">LONG (+) Aumentar</button><button class="btn-long-reduce" onclick="modifyPartialPosition('LONG','REDUCE')">LONG (-) Recortar</button><button class="btn-short-add" onclick="modifyPartialPosition('SHORT','ADD')">SHORT (+) Aumentar</button><button class="btn-short-reduce" onclick="modifyPartialPosition('SHORT','REDUCE')">SHORT (-) Recortar</button></div>
- <div class="status-log" id="orderStatus">Listo para operar o iniciar el Bot Autónomo.</div>
+ <div class="panel-header"><span>2. DCA AUTOMÁTICO</span><span id="active-pair-p2">--</span></div>
+ <div style="display:flex;gap:8px"><select id="dcaLado" style="flex:1"><option value="LONG">LONG</option><option value="SHORT">SHORT</option></select><label style="font-size:.75rem">Dejar promedio a % <input id="dcaDist" type="number" value="1" min="0.05" step="0.1" style="width:70px"></label></div>
+ <div style="display:flex;gap:8px;font-size:.75rem"><label style="flex:1">Entrada actual<input id="dcaP1" type="number" step="any" style="width:100%"></label><label style="flex:1">Margen actual USDT<input id="dcaM1" type="number" step="any" style="width:100%"></label></div>
+ <label style="font-size:.75rem">Margen a invertir (vacío = automático)<input id="dcaM2" type="number" step="any" min="0" style="width:100%"></label>
+ <div class="highlight-box"><div style="font-size:.75rem;color:var(--text-muted)">INVERTIR AHORA</div><div class="highlight-value" id="dcaInvertir">--</div></div>
+ <table class="positions-mini-table"><thead><tr><th></th><th>Actual</th><th>Después</th></tr></thead><tbody id="dcaTabla"></tbody></table>
+ <button class="btn-hedge-limit" id="dcaBtn" disabled>HACER DCA</button>
+ <div class="status-log" id="dcaNota">--</div>
+ <label style="font-size:.75rem">Margen para entradas de líneas y Pump/Dump (USDT)<input type="number" id="usdtAmount" placeholder="mínimo" step=".01" min="0" style="width:100%"></label>
+ <div class="status-log" id="orderStatus">Listo.</div>
 </section>
 <section class="panel panel-3">
  <div class="panel-header"><span><span class="live-dot"></span>3. MONITOR (5s) & BOT AUTÓNOMO TOTAL</span><div><button onclick="resetAiMemory()">🧹 Mem</button> <button onclick="syncLivePositionsFromBinance()">↻ <span id="syncCountdown">5s</span></button></div></div>
- <div class="ai-control-bar"><button id="btnToggleBotAuto" class="btn-bot-auto btn-bot-off" onclick="toggleBotAutoMode()">🤖 INICIAR BOT AUTO TOTAL</button><div style="display:flex;justify-content:space-between;align-items:center;font-size:.74rem;color:var(--text-muted)"><span>Margen base: <b>0.27 USDT</b></span><span>Max Margen: <input type="number" id="botMaxMargin" value="50" style="width:60px"> USDT</span></div></div>
+ <div class="ai-control-bar"><button id="btnToggleBotAuto" class="btn-bot-auto btn-bot-off" onclick="toggleBotAutoMode()">🤖 INICIAR BOT AUTO TOTAL</button><div style="display:flex;justify-content:space-between;align-items:center;font-size:.74rem;color:var(--text-muted)"><span>Margen base: <b>0.07 USDT</b></span><span>Max Margen: <input type="number" id="botMaxMargin" value="50" style="width:60px"> USDT</span></div></div>
  <div class="fee-banner"><span>Comisiones: <b id="feeMakerDisplay">Maker 0.02%</b> | <b id="feeTakerDisplay">Taker 0.05%</b></span><span style="color:var(--yellow)">Notional Guard ≥ 5.1</span></div>
  <div class="memory-grid"><div class="mem-card"><div class="mem-title">COBRADO NETO*</div><div class="mem-val" id="memRealizedPnl">+0.0000</div></div><div class="mem-card"><div class="mem-title">FLOTANTE</div><div class="mem-val" id="memFloatingPnl">0.0000</div></div><div class="mem-card"><div class="mem-title">TOTAL NETO*</div><div class="mem-val" id="memNetTotal">0.0000</div></div></div>
  <table class="positions-mini-table"><thead><tr><th>Pos</th><th>Contratos</th><th>Entrada</th><th>PnL Bruto</th><th>Fee Est.</th></tr></thead><tbody id="livePositionsBody"><tr><td colspan="5" style="text-align:center">Sin posiciones</td></tr></tbody></table>
@@ -75,8 +82,9 @@ button{cursor:pointer;font-weight:600}button:disabled{opacity:.4;cursor:not-allo
  <div class="status-log" id="hedgeStatusLog">Bot autónomo listo...</div>
 </section>
 <section class="panel panel-4">
- <div class="panel-header"><span>4. GRÁFICO EN VIVO Y LIQUIDEZ</span><div class="tf-bar" id="tfBar"><span>TF:</span><button class="tf-btn active" data-tf="1m">1m</button><button class="tf-btn" data-tf="3m">3m</button><button class="tf-btn" data-tf="5m">5m</button><button class="tf-btn" data-tf="15m">15m</button><button class="tf-btn" data-tf="30m">30m</button><button class="tf-btn" data-tf="1h">1h</button><button class="tf-btn" data-tf="4h">4h</button><button class="tf-btn" data-tf="1d">1D</button></div></div>
- <div class="chart-layout"><div id="chart-container"></div><div class="orderbook-box"><div class="ob-header"><span>Precio</span><span>Liquidez</span></div><div class="ob-list" id="asks-list"></div><div class="spread-bar" id="ob-mid-price">--</div><div class="ob-list" id="bids-list"></div></div></div>
+ <div class="panel-header"><span>4. GRÁFICO EN VIVO Y VOLUMEN</span><div class="tf-bar" id="tfBar"><span>TF:</span><button class="tf-btn active" data-tf="1m">1m</button><button class="tf-btn" data-tf="3m">3m</button><button class="tf-btn" data-tf="5m">5m</button><button class="tf-btn" data-tf="15m">15m</button><button class="tf-btn" data-tf="30m">30m</button><button class="tf-btn" data-tf="1h">1h</button><button class="tf-btn" data-tf="4h">4h</button><button class="tf-btn" data-tf="1d">1D</button></div></div>
+ <div class="chart-layout"><div id="chart-container"></div><div class="orderbook-box"><div class="ob-header"><span>Volumen en vivo (20 niveles)</span></div><div id="vol-vivo" style="display:flex;flex-direction:column;gap:14px"></div><div class="spread-bar" id="ob-mid-price">--</div><div><small style="color:var(--text-muted)">Neto, últimos segundos</small><div id="vol-hist"></div></div></div></div>
+ <div id="indValores" style="font-family:monospace;font-size:.8rem;display:flex;flex-wrap:wrap;gap:12px"></div>
 </section>
 </div>
 <script>
@@ -150,7 +158,7 @@ async function loadSymbolData(symbol){
  }catch(e){setStatus("❌ "+e.message);appendBotLog("❌ "+e.message);}
 }
 function calculateMinMargin(){const l=Number(document.getElementById("leverageInput").value)||75;document.getElementById("info-lev").textContent=l+"x";}
-function updateEstimatedOrder(){const usdt=Number(document.getElementById("usdtAmount").value)||0,lev=Number(document.getElementById("leverageInput").value)||75,notional=usdt*lev,q=currentPrice>0?formatQty(notional/currentPrice):"0";document.getElementById("est-position-usdt").textContent=notional.toFixed(2)+" USDT";document.getElementById("est-contracts").textContent=q;}
+function updateEstimatedOrder(){}
 async function setLeverageOnBinance(symbol,leverage){
  try{await signedRequest("POST","/fapi/v1/marginType",{symbol,marginType:"CROSSED"});appendBotLog("Margen cambiado a CRUZADO en "+symbol);}
  catch(e){if(!e.message.includes("-4046"))throw Error("No pude poner CRUZADO (cierra posiciones y órdenes de "+symbol+"): "+e.message);}
@@ -189,17 +197,6 @@ async function toggleBotAutoMode(){
  if(!currentPrice||!exchangeFilters.stepSize){appendBotLog("❌ Esperando datos válidos del símbolo.");return;}
  botAutoActive=true;const b=document.getElementById("btnToggleBotAuto");b.className="btn-bot-auto btn-bot-on";b.textContent="🤖 BOT AUTO TOTAL: ACTIVADO";appendBotLog("🤖 Bot Autónomo Total ACTIVADO.");
  if(livePositions.length===0)await openInitialBotGrid();evaluateBotStrategy();
-}
-async function modifyPartialPosition(targetSide,actionType){
- try{
-  const {key}=credentials();if(!key)throw Error("Conecta la API antes de operar.");
-  if(!(currentPrice>0))throw Error("No hay precio válido.");
-  const amount=Number(document.getElementById("usdtAmount").value)||10,pct=Number(document.getElementById("adjustPctSelect").value)||1,lev=Number(document.getElementById("leverageInput").value)||75;
-  const pos=livePositions.find(p=>p.side===targetSide);let qty,side,closing=actionType==="REDUCE";
-  if(actionType==="ADD"){const notion=Math.max(amount*pct*lev,exchangeFilters.minNotional*1.05);qty=makeValidQty(notion/currentPrice,currentPrice,exchangeFilters.minNotional*1.05);side=targetSide==="LONG"?"BUY":"SELL";await setLeverageOnBinance(currentSymbol,lev);}
-  else{if(!pos||pos.qty<=0)throw Error("No existe posición "+targetSide+" para recortar.");const raw=Math.min(pos.qty,pos.qty*pct);qty=formatQty(raw);if(!validQtyString(qty))throw Error("El recorte queda por debajo del mínimo de cantidad.");side=targetSide==="LONG"?"SELL":"BUY";}
-  const data=await submitMarketOrder(side,targetSide,qty,closing);setStatus("✅ Orden enviada: "+targetSide+" "+actionType+" "+qty+" (ID "+data.orderId+")");setTimeout(syncLivePositionsFromBinance,700);
- }catch(e){setStatus("❌ "+e.message);}
 }
 function startLivePositionMonitor(){if(monitorTimer)clearInterval(monitorTimer);countdownSec=5;monitorTimer=setInterval(async()=>{countdownSec--;if(countdownSec<=0){countdownSec=5;await syncLivePositionsFromBinance();if(botAutoActive)await executeBotCycle(false);}document.getElementById("syncCountdown").textContent=countdownSec+"s";},1000);}
 async function syncLivePositionsFromBinance(){
@@ -277,9 +274,21 @@ function abrirKline(symbol,interval){
  };
 }
 function connectOrderBookStream(symbol){
- if(depthWs){depthWs.close();depthWs=null;}depthWs=new WebSocket(`${getWsBaseUrl()}/${symbol.toLowerCase()}@depth10@100ms`);
- depthWs.onmessage=e=>{const d=JSON.parse(e.data);if(!d.a||!d.b)return;if(d.a.length)bestAskPrice=Number(d.a[0][0]);if(d.b.length)bestBidPrice=Number(d.b[0][0]);const asks=d.a.slice(0,8).reverse(),bids=d.b.slice(0,8),maxA=Math.max(...asks.map(x=>+x[1]),1),maxB=Math.max(...bids.map(x=>+x[1]),1);document.getElementById("asks-list").innerHTML=asks.map(([p,q])=>`<div class="ob-row ask-row"><div class="ob-bar" style="width:${Math.min(100,+q/maxA*100)}%"></div><span class="ask-price">${p}</span><span class="ob-qty">${(+q).toFixed(3)}</span></div>`).join("");document.getElementById("bids-list").innerHTML=bids.map(([p,q])=>`<div class="ob-row bid-row"><div class="ob-bar" style="width:${Math.min(100,+q/maxB*100)}%"></div><span class="bid-price">${p}</span><span class="ob-qty">${(+q).toFixed(3)}</span></div>`).join("");};
- depthWs.onerror=()=>appendBotLog("⚠️ WebSocket de profundidad desconectado.");
+ if(depthWs){depthWs.onclose=null;depthWs.close();}
+ const base=getBaseUrl().includes("testnet")?"wss://stream.binancefuture.com/ws":"wss://fstream.binance.com/public/ws";
+ const ws=depthWs=new WebSocket(`${base}/${symbol.toLowerCase()}@depth20@500ms`),$=id=>document.getElementById(id);
+ const historial=[];let ultimo=0;
+ ws.onmessage=e=>{
+  const d=JSON.parse(e.data);if(depthWs!==ws||!d.a?.length||!d.b?.length)return;
+  bestAskPrice=Number(d.a[0][0]);bestBidPrice=Number(d.b[0][0]);
+  const sum=a=>a.reduce((s,x)=>s+Number(x[1]),0),usd=a=>a.reduce((s,x)=>s+x[0]*x[1],0);
+  const c=sum(d.b),v=sum(d.a),neto=c-v,n=x=>x.toLocaleString("es-MX",{maximumFractionDigits:3});
+  const fila=(t,q,u)=>`<div style="color:var(${q>=0?"--green":"--red"});text-align:center"><small>${t}</small><div style="font-size:1.25rem;font-weight:700">${q>=0?"+":"−"}${n(Math.abs(q))}</div><small>${q>=0?"+":"−"}${n(Math.abs(Math.round(u)))} USDT</small></div>`;
+  $("vol-vivo").innerHTML=fila("COMPRA (bids)",c,usd(d.b))+fila("VENTA (asks)",-v,-usd(d.a))+fila("NETO",neto,usd(d.b)-usd(d.a));
+  if(Date.now()-ultimo>=1000){ultimo=Date.now();historial.unshift(neto);historial.length=Math.min(historial.length,6);
+   $("vol-hist").innerHTML=historial.map(x=>`<div style="text-align:center;color:var(${x>=0?"--green":"--red"})">${x>=0?"+":"−"}${n(Math.abs(x))}</div>`).join("");}
+ };
+ ws.onclose=()=>setTimeout(()=>{if(depthWs===ws)connectOrderBookStream(currentSymbol);},2000);
 }
 </script>
 <script src="panel_reversa.js"></script>
@@ -521,7 +530,7 @@ window.addEventListener("DOMContentLoaded",()=>{
 </script>
 <script>
 // ===== EMA35 · Supertrend (10,3) · Bandas de Bollinger (20,2) =====
-let indVelas=[],indSeries=null,indVisible={ema:true,st:true,bb:true};
+let indVelas=[],indSeries=null,indVisible={ema:true,e50:true,e200:true,st:true,bb:true};
 function calcularInd(v){
  const ema=[],st=[],bs=[],bm=[],bi=[];let e=0,atr=0,fu=0,fl=0,dir=1,suma=0;
  v.forEach((c,i)=>{
@@ -541,27 +550,431 @@ function calcularInd(v){
   }
   st.push({time:t,value:dir>0?fl:fu,color:dir>0?"#0ecb81":"#f6465d"});
  });
- return{ema,st,bs,bm,bi};
+ const media=n=>{const o=[];let m=0;v.forEach((c,i)=>{if(i<n){m+=c.close/n;if(i<n-1)return;}else m+=(c.close-m)*2/(n+1);o.push({time:c.time,value:m});});return o;};
+ return{ema,e50:media(50),e200:media(200),st,bs,bm,bi};
 }
 function crearInd(){
  if(indSeries||!chart)return;
  const linea=(color,w)=>chart.addLineSeries({color,lineWidth:w,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,priceFormat:{type:"price",precision:7,minMove:1e-7}});
- indSeries={ema:linea("#fcd535",2),st:linea("#0ecb81",2),bs:linea("#3861fb",1),bm:linea("#848e9c",1),bi:linea("#3861fb",1)};
+ indSeries={ema:linea("#fcd535",2),e50:linea("#00bcd4",2),e200:linea("#e040fb",2),st:linea("#0ecb81",2),bs:linea("#3861fb",1),bm:linea("#848e9c",1),bi:linea("#3861fb",1)};
  const barra=document.createElement("div");barra.style.cssText="display:flex;gap:6px;margin-bottom:6px";
- for(const [k,n,ids] of [["ema","EMA35",["ema"]],["st","Supertrend",["st"]],["bb","Bollinger",["bs","bm","bi"]]]){
+ for(const [k,n,ids] of [["ema","EMA35",["ema"]],["e50","EMA50",["e50"]],["e200","EMA200",["e200"]],["st","Supertrend",["st"]],["bb","Bollinger",["bs","bm","bi"]]]){
   const b=document.createElement("button");b.textContent="✔ "+n;
   b.onclick=()=>{indVisible[k]=!indVisible[k];b.textContent=(indVisible[k]?"✔ ":"✖ ")+n;ids.forEach(x=>indSeries[x].applyOptions({visible:indVisible[k]}));};
   barra.appendChild(b);
  }
  document.querySelector(".chart-layout").before(barra);
 }
-function indCargar(velas){crearInd();if(!indSeries)return;indVelas=velas.slice();const r=calcularInd(indVelas);for(const k in r)indSeries[k].setData(r[k]);}
+function indCargar(velas){crearInd();if(!indSeries)return;indVelas=velas.slice();const r=calcularInd(indVelas);for(const k in r)indSeries[k].setData(r[k]);indTexto(r);}
 function indVela(c){
  if(!indSeries||!indVelas.length)return;
  const u=indVelas.at(-1);if(c.time<u.time)return;
  if(c.time===u.time)indVelas[indVelas.length-1]=c;else indVelas.push(c);
  const r=calcularInd(indVelas);for(const k in r)if(r[k].length)indSeries[k].update(r[k].at(-1));
+ indTexto(r);
 }
+function indTexto(r){
+ const f=x=>x?String(Number(x.value.toPrecision(6))):"--",rsi=rsiDe(indVelas.map(c=>c.close)),st=r.st.at(-1);
+ document.getElementById("indValores").innerHTML=[["EMA35",f(r.ema.at(-1)),"#fcd535"],["EMA50",f(r.e50.at(-1)),"#00bcd4"],["EMA200",f(r.e200.at(-1)),"#e040fb"],["SuperTrend",f(st),st?.color||"#848e9c"],["RSI14",rsi==null?"--":rsi.toFixed(1),"#eaecef"]].map(([n,v,c])=>`<span style="color:${c}">${n}: <b>${v}</b></span>`).join("");
+}
+</script>
+<script>
+"use strict";
+// ===== Analizador (PAR.py) =====
+function anCalcular(v){
+ const h=v.map(x=>x[2]),l=v.map(x=>x[3]),c=v.map(x=>x[4]);
+ let ema=c[0];for(const x of c.slice(1))ema+=(x-ema)*2/36;
+ let atr=h[0]-l[0],up=0,dn=Infinity,di=1;
+ for(let i=1;i<v.length;i++){
+  const tr=Math.max(h[i]-l[i],Math.abs(h[i]-c[i-1]),Math.abs(l[i]-c[i-1]));
+  atr+=(tr-atr)/Math.min(i+1,10);
+  const medio=(h[i]+l[i])/2,nup=medio-3*atr,ndn=medio+3*atr;
+  up=c[i-1]>up?Math.max(nup,up):nup;dn=c[i-1]<dn?Math.min(ndn,dn):ndn;
+  if(di===1&&c[i]<up)di=-1;else if(di===-1&&c[i]>dn)di=1;
+ }
+ return{ema,atr,st:di===1?up:dn,di};
+}
+function anFvgs(v){
+ const res=[];
+ for(let i=Math.max(2,v.length-100);i<v.length;i++)for(let [lado,bajo,alto] of [[1,v[i-2][2],v[i][3]],[-1,v[i][2],v[i-2][3]]]){
+  if(alto<=bajo)continue;
+  for(const x of v.slice(i+1)){if(lado===1)alto=Math.min(alto,x[3]);else bajo=Math.max(bajo,x[2]);}
+  if(alto>bajo)res.push([lado,bajo,alto]);
+ }
+ return res;
+}
+function anRango(v,atr){
+ let techo=0,piso=Infinity,n=0;
+ for(let i=v.length-1;i>=0;i--){const a=Math.max(techo,v[i][2]),b=Math.min(piso,v[i][3]);if(a-b>4*atr)break;techo=a;piso=b;n++;}
+ return{hay:n>=20,piso,techo,n};
+}
+function anSenal(v,precio){
+ const {ema,atr,st,di}=anCalcular(v),huecos=anFvgs(v),r=anRango(v,atr),suma=(a,i)=>a.reduce((s,x)=>s+x[i],0);
+ const volRel=suma(v.slice(-5),5)/5/(suma(v.slice(-55,-5),5)/50||1),total=suma(v.slice(-5),5),compra=total?suma(v.slice(-5),9)/total*100:50;
+ const o={ema,st,di,volRel,compra,huecos,r};
+ const no=m=>({...o,texto:"NO ENTRAR: "+m});
+ let lado,nivel,sl,objetivo,tipo,votosTxt="";
+ if(r.hay){
+  const pos=(precio-r.piso)/(r.techo-r.piso);
+  if(pos>=0&&pos<=.35)lado=1;else if(pos>=.65&&pos<=1)lado=-1;else return no("precio en medio del rango o saliendo de él.");
+  nivel=lado===1?r.piso:r.techo;tipo="rebote en el rango";sl=nivel-lado*atr;objetivo=lado===1?r.techo:r.piso;
+ }else{
+  lado=di;const presion=lado===1?compra>52:compra<48;
+  const votos={EMA35:(precio-ema)*lado>0,SuperTrend:true,volumen:presion&&volRel>=1,FVG:huecos.some(f=>f[0]===lado)};
+  const favor=Object.keys(votos).filter(k=>votos[k]);
+  votosTxt=`A favor de ${lado===1?"LONG":"SHORT"}: ${favor.length}/4 (${favor.join(", ")}). `;
+  if(favor.length<3)return no(votosTxt+"No coinciden al menos 3 señales.");
+  let niv=[[ema,ema,"EMA35"],[st,st,"SuperTrend"],...huecos.filter(f=>f[0]===lado).map(([s,b,a])=>[(b+a)/2,lado===1?b:a,"FVG"])];
+  niv=niv.filter(z=>{const d=(precio-z[0])*lado;return d>0&&d<=3*atr;});
+  if(!niv.length)return no(votosTxt+"El precio está lejos de un buen retroceso. Espera.");
+  const [n,base,nombre]=niv.reduce((m,z)=>Math.abs(precio-z[0])<Math.abs(precio-m[0])?z:m);
+  nivel=n;sl=base-lado*atr;tipo="retroceso a "+nombre;objetivo=nivel+lado*2*Math.abs(nivel-sl);
+ }
+ const COM=.001,gan=(objetivo-nivel)*lado/nivel-COM,per=Math.abs(nivel-sl)/nivel+COM;
+ if(gan<=0||gan/per<1.3)return no("la ganancia posible no compensa el riesgo y las comisiones.");
+ return{...o,lado,texto:`${lado===1?"LONG":"SHORT"} con orden LIMIT (${tipo})`,nivel,sl,objetivo,gan,per,maxLev:Math.max(1,Math.min(5,Math.floor(.2/per)))};
+}
+// EMA y RSI para la tabla y el gráfico
+function emaDe(c,n){if(c.length<n)return null;let e=c.slice(0,n).reduce((a,b)=>a+b,0)/n;for(const x of c.slice(n))e+=(x-e)*2/(n+1);return e;}
+function rsiDe(c,n=14){
+ if(c.length<=n)return null;let g=0,p=0;
+ for(let i=1;i<c.length;i++){const d=c[i]-c[i-1],a=Math.max(d,0),b=Math.max(-d,0);if(i<=n){g+=a/n;p+=b/n;}else{g=(g*(n-1)+a)/n;p=(p*(n-1)+b)/n;}}
+ return p===0?(g===0?50:100):100-100/(1+g/p);
+}
+let anTurno=0;
+async function analizarPar(){
+ const turno=++anTurno,sym=currentSymbol,tf=currentTimeframe,tabla=document.getElementById("anTabla"),box=document.getElementById("anSenal");
+ try{
+  const r=await fetch(getBaseUrl()+`/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=499`);if(!r.ok)throw Error("Par no válido");
+  const todas=(await r.json()).map(x=>x.slice(0,11).map(Number));
+  if(turno!==anTurno)return;
+  const precio=todas.at(-1)[4],v=todas.slice(0,-1),f=x=>x==null?"--":String(Number(x.toPrecision(6)));
+  if(v.length<120){tabla.innerHTML="";box.textContent="No hay suficientes velas para este par.";return;}
+  const s=anSenal(v,precio),c=v.map(x=>x[4]),e50=emaDe(c,50),e200=emaDe(c,200),rsi=rsiDe(c);
+  const pos=x=>x==null?"--":`${f(x)} (${precio>x?"arriba":"abajo"})`;
+  const filas=[["Precio",f(precio)],["EMA35",pos(s.ema)],["EMA50",pos(e50)],["EMA200",pos(e200)],["SuperTrend",`${f(s.st)} (${s.di===1?"alcista":"bajista"})`],["RSI 14",rsi==null?"--":rsi.toFixed(1)+(rsi>70?" sobrecompra":rsi<30?" sobreventa":"")],["Volumen","x"+s.volRel.toFixed(2)],["Compras agresivas",s.compra.toFixed(0)+"%"],["FVG alc./baj.",s.huecos.filter(x=>x[0]===1).length+" / "+s.huecos.filter(x=>x[0]===-1).length],["Rango",`${s.r.hay?"SÍ":"NO"} (${f(s.r.piso)} - ${f(s.r.techo)}, ${s.r.n} velas)`]];
+  tabla.innerHTML=filas.map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join("");
+  box.innerHTML=`<b>${sym} ${tf}</b><br>${s.texto}`+(s.lado?`<br>Entrada: ${f(s.nivel)}<br>SL: ${f(s.sl)} (-${(s.per*100).toFixed(2)}%)<br>TP: ${f(s.objetivo)} (+${(s.gan*100).toFixed(2)}%)<br>Beneficio/riesgo: ${(s.gan/s.per).toFixed(2)}<br>Con este SL, no pases de ${s.maxLev}x.`:"");
+  box.style.borderLeftColor=s.lado===1?"var(--green)":s.lado===-1?"var(--red)":"var(--yellow)";
+ }catch(e){if(turno===anTurno)box.textContent="Error: "+e.message;}
+}
+// ===== DCA automático =====
+function dcaCalcular({lado,p1,m1,precio,lev,dist,manual,minNotional}){
+ const d=lado==="LONG"?1:-1,q1=m1*lev/p1,obj=precio*(1+d*dist/100);
+ let m2=manual>0?manual:0,motivo="";
+ if(!(manual>0)){
+  if((p1-obj)*d<=0)motivo=`No hace falta: tu entrada ya está a ${dist}% o menos del precio (o vas en ganancia).`;
+  else m2=Math.max(q1*(p1-obj)/(obj-precio)*precio,minNotional*1.05)/lev;
+ }
+ const q2=m2*lev/precio;return{q1,q2,m2,avg:(q1*p1+q2*precio)/(q1+q2),motivo};
+}
+// Liquidación estimada en cruzado, contando LONG y SHORT de este par
+function dcaLiq(wallet,qL,eL,qS,eS,mmr){const den=qL-qS-mmr*(qL+qS),p=(qL*eL-qS*eS-wallet)/den;return den&&p>0?p:0;}
+let dcaDatos=null,dcaPlan=null,dcaOcupado=false;
+async function dcaLeer(){
+ const sym=currentSymbol,env=getBaseUrl();
+ if(!credentials().key||!credentials().secret){dcaDatos=null;return;}
+ try{
+  const [ps,cuenta,br]=await Promise.all([signedRequest("GET","/fapi/v2/positionRisk",{symbol:sym}),signedRequest("GET","/fapi/v2/account"),signedRequest("GET","/fapi/v1/leverageBracket",{symbol:sym})]);
+  const pos={};for(const p of ps){const a=Number(p.positionAmt);if(a)pos[p.positionSide==="BOTH"?(a>0?"LONG":"SHORT"):p.positionSide]={qty:Math.abs(a),entry:Number(p.entryPrice),lev:Number(p.leverage),liq:Number(p.liquidationPrice)};}
+  const activo=cuenta.assets.find(a=>a.asset===(sym.endsWith("USDC")?"USDC":"USDT"));
+  dcaDatos={clave:sym+env,pos,wallet:Number(activo.crossWalletBalance),libre:Number(activo.availableBalance),tramos:(Array.isArray(br)?br[0]:br).brackets};
+ }catch(e){dcaDatos=null;document.getElementById("dcaNota").textContent="❌ "+e.message;}
+}
+function dcaPintar(){
+ const $=id=>document.getElementById(id),lado=$("dcaLado").value,datos=dcaDatos&&dcaDatos.clave===currentSymbol+getBaseUrl()?dcaDatos:null,p=datos?.pos[lado];
+ const lev=p?p.lev:Number($("leverageInput").value)||75,precio=currentPrice;
+ $("dcaP1").readOnly=$("dcaM1").readOnly=!!p;
+ if(p){$("dcaP1").value=p.entry;$("dcaM1").value=(p.qty*p.entry/p.lev).toFixed(4);$("dcaP1").dataset.auto=1;}
+ else if($("dcaP1").dataset.auto){$("dcaP1").value=$("dcaM1").value="";delete $("dcaP1").dataset.auto;}
+ const p1=Number($("dcaP1").value),m1=Number($("dcaM1").value);
+ dcaPlan=null;$("dcaBtn").disabled=true;$("dcaBtn").textContent="HACER DCA "+lado;
+ if(!(p1>0&&m1>0&&precio>0)){$("dcaTabla").innerHTML="";$("dcaInvertir").textContent="--";$("dcaNota").textContent=datos?`Sin posición ${lado}. Puedes simular escribiendo entrada y margen.`:"Conecta la API para leer tu posición, o escribe entrada y margen para simular.";return;}
+ const x=dcaCalcular({lado,p1,m1,precio,lev,dist:Number($("dcaDist").value)||1,manual:Number($("dcaM2").value),minNotional:exchangeFilters.minNotional});
+ const d=lado==="LONG"?1:-1,otro=datos?.pos[lado==="LONG"?"SHORT":"LONG"];
+ const nocional=(x.q1+x.q2)*precio,mmr=Number(datos?.tramos.find(t=>nocional<=t.notionalCap)?.maintMarginRatio)||.01;
+ const liq=(q,e)=>{if(!datos)return 0;const a=[q,e],b=[otro?.qty||0,otro?.entry||0];return dcaLiq(datos.wallet,...(d===1?[...a,...b]:[...b,...a]),mmr);};
+ const f=v=>String(Number(v.toPrecision(6))),txtLiq=v=>!datos?"--":v?`${f(v)} (${(Math.abs(v-precio)/precio*100).toFixed(2)}%)`:"sin liq.";
+ const col=(q,e,m,l)=>[f(e),formatQty(q),(q*precio).toFixed(2),m.toFixed(2),txtLiq(l),(Math.abs(e-precio)/precio*100).toFixed(2)+"%",((precio-e)*d*q).toFixed(3)];
+ const a=col(x.q1,p1,m1,p?.liq||liq(x.q1,p1)),b=col(x.q1+x.q2,x.avg,m1+x.m2,liq(x.q1+x.q2,x.avg));
+ $("dcaTabla").innerHTML=["Promedio","Contratos","Nocional","Margen","Liquidación","Falta a BE","PnL"].map((n,i)=>`<tr><td>${n}</td><td>${a[i]}</td><td>${b[i]}</td></tr>`).join("");
+ $("dcaInvertir").textContent=x.m2?`${x.m2.toFixed(2)} USDT · ${lev}x`:"0 USDT";
+ let nota=x.motivo||`Entrada a mercado cerca de ${f(precio)}. La liquidación "Después" es estimada (no cuenta otros pares ni comisiones).`;
+ const falta=datos&&x.m2>datos.libre;
+ if(falta)nota=`❌ Necesitas ${x.m2.toFixed(2)} USDT y tienes ${datos.libre.toFixed(2)} disponibles. Sube el % o escribe un margen menor.`;
+ $("dcaNota").textContent=nota;
+ if(p&&x.m2&&!falta){dcaPlan={lado,m2:x.m2,lev,sym:currentSymbol,env:getBaseUrl()};$("dcaBtn").disabled=dcaOcupado;}
+}
+async function dcaEjecutar(){
+ const plan=dcaPlan;if(!plan||dcaOcupado)return;dcaOcupado=true;
+ try{
+  const min=exchangeFilters.minNotional*1.05,qty=makeValidQty(Math.max(plan.m2*plan.lev,min)/currentPrice,currentPrice,min);
+  if(!confirm(`DCA ${plan.lado} a MERCADO en ${plan.sym}\nContratos: ${qty}\nMargen: ${plan.m2.toFixed(2)} USDT · ${plan.lev}x\n${plan.env.includes("testnet")?"TESTNET":"DINERO REAL"}`))return;
+  if(plan.sym!==currentSymbol||plan.env!==getBaseUrl())throw Error("Cambió el par o el entorno.");
+  await submitMarketOrder(plan.lado==="LONG"?"BUY":"SELL",plan.lado,qty,false);
+  setStatus(`✅ DCA ${plan.lado} enviado: ${qty}`);
+  document.getElementById("dcaM2").value="";
+  await dcaLeer();await syncLivePositionsFromBinance();
+ }catch(e){setStatus("❌ "+e.message);}finally{dcaOcupado=false;dcaPintar();}
+}
+window.addEventListener("DOMContentLoaded",()=>{
+ const barra=document.getElementById("anTf");
+ document.querySelectorAll("#tfBar .tf-btn").forEach(orig=>{
+  const b=document.createElement("button");b.className="tf-btn"+(orig.classList.contains("active")?" active":"");b.textContent=orig.textContent;b.dataset.an=orig.dataset.tf;
+  b.onclick=()=>orig.click();barra.appendChild(b);
+  orig.addEventListener("click",()=>{barra.querySelectorAll("button").forEach(x=>x.classList.toggle("active",x.dataset.an===orig.dataset.tf));analizarPar();});
+ });
+ document.getElementById("dcaBtn").onclick=dcaEjecutar;
+ let clave="",n=0;
+ setInterval(()=>{
+  const k=currentSymbol+getBaseUrl(),cambio=k!==clave;
+  if(cambio){clave=k;document.getElementById("dcaM2").value="";}
+  if(cambio||n%15===0)analizarPar();
+  if(cambio||n%5===0)dcaLeer();
+  n++;dcaPintar();
+ },1000);
+});
+</script>
+<script>
+// ===== Entradas, FVG sin rellenar y puntaje LONG/SHORT en el gráfico =====
+window.addEventListener("DOMContentLoaded",()=>{
+ if(!chart||!candleSeries)return;
+ const el=document.getElementById("chart-container");el.style.position="relative";
+ const caja=document.createElement("div");
+ caja.style.cssText="position:absolute;left:8px;top:8px;z-index:6;pointer-events:none;background:rgba(11,14,17,.88);border:1px solid #2b3139;border-radius:6px;padding:6px 10px;font-size:12px;color:#eaecef;line-height:1.5";
+ el.appendChild(caja);
+ let lineas=[],mias=[],turno=0,firma="";
+ const linea=(price,color,title,estilo=2,ancho=1)=>candleSeries.createPriceLine({price,color,title,lineStyle:estilo,lineWidth:ancho,axisLabelVisible:true});
+ const borrar=a=>{a.forEach(l=>candleSeries.removePriceLine(l));a.length=0;};
+
+ // Puntaje de -1 (SHORT) a +1 (LONG). v = velas cerradas de Binance
+ function puntaje(v,libro){
+  const c=v.map(x=>x[4]),p=c.at(-1),{ema,atr,di}=anCalcular(v),huecos=anFvgs(v),r=anRango(v,atr),rsi=rsiDe(c);
+  const suma=(a,i)=>a.reduce((s,x)=>s+x[i],0),tot=suma(v.slice(-5),5),compra=tot?suma(v.slice(-5),9)/tot:.5;
+  const vol=tot/5/(suma(v.slice(-55,-5),5)/50||1),lim=x=>Math.max(-1,Math.min(1,x));
+  const alc=huecos.filter(x=>x[0]===1).length,baj=huecos.filter(x=>x[0]===-1).length;
+  const F=[[Math.sign(p-ema),1.5],[Math.sign(p-emaDe(c,50)),1],[Math.sign(p-emaDe(c,200)),1],[di,2],
+   [rsi>70?-1:rsi<30?1:lim((rsi-50)/20),1],[lim((compra-.5)*10)*Math.min(vol,1.5),1.5],[alc+baj?(alc-baj)/(alc+baj):0,1]];
+  if(r.hay&&r.techo>r.piso)F.push([lim(1-2*(p-r.piso)/(r.techo-r.piso)),1.5]);
+  if(libro!=null)F.push([lim(libro*2),1]);
+  return{s:F.reduce((a,[x,w])=>a+x*w,0)/F.reduce((a,f)=>a+f[1],0),p,huecos,atr};
+ }
+ // Cuántas veces acertó la dirección 5 velas después (sin libro: no hay historial)
+ function historial(v){
+  let n=0,ok=0;
+  for(let i=Math.max(210,v.length-200);i<v.length-5;i+=1){
+   const s=puntaje(v.slice(0,i+1)).s;if(Math.abs(s)<.2)continue;
+   n++;if((v[i+5][4]-v[i][4])*s>0)ok++;
+  }
+  return{n,pct:n?Math.round(ok/n*100):0};
+ }
+
+ async function dibujar(){
+  const t=++turno,sym=currentSymbol,tf=currentTimeframe,base=getBaseUrl();
+  try{
+   const [a,b]=await Promise.all([fetch(`${base}/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=499`),fetch(`${base}/fapi/v1/depth?symbol=${sym}&limit=20`)]);
+   if(!a.ok||!b.ok)return;
+   const todas=(await a.json()).map(x=>x.slice(0,11).map(Number)),d=await b.json();
+   if(t!==turno||sym!==currentSymbol||tf!==currentTimeframe)return;
+   borrar(lineas);
+   const v=todas.slice(0,-1),precio=todas.at(-1)[4];
+   if(v.length<220){caja.textContent="Pocas velas para calcular.";return;}
+   const q=x=>x.reduce((s,y)=>s+Number(y[1]),0),B=q(d.bids),A=q(d.asks);
+   const {s,huecos,atr}=puntaje(v,(B-A)/(B+A||1)),h=historial(v),senal=anSenal(v,precio);
+   const long=Math.round(50+s*40),lado=long>=55?1:long<=45?-1:0;
+
+   // FVG que faltan por rellenar: los 4 más cercanos
+   [...huecos].sort((x,y)=>Math.abs((x[1]+x[2])/2-precio)-Math.abs((y[1]+y[2])/2-precio)).slice(0,4).forEach(([l,bajo,alto],i)=>{
+    const col=l===1?"rgba(14,203,129,.6)":"rgba(246,70,93,.6)";
+    lineas.push(linea(alto,col,"FVG"+(i+1)+(l===1?"▲":"▼")),linea(bajo,col,""));
+   });
+
+   // Entrada sugerida: la del analizador; si no hay, el FVG más cercano a favor del puntaje
+   let texto="Sin entrada clara";
+   if(senal.lado&&senal.lado===lado){
+    lineas.push(linea(senal.nivel,"#fcd535","ENTRADA "+(lado===1?"LONG":"SHORT"),0,2),linea(senal.sl,"#ff7828","SL sug."),linea(senal.objetivo,"#3861fb","TP sug."));
+    texto="Entrada del analizador (línea amarilla)";
+   }else if(lado){
+    const z=huecos.filter(x=>x[0]===lado).map(x=>(x[1]+x[2])/2).filter(m=>(precio-m)*lado>0).sort((x,y)=>Math.abs(precio-x)-Math.abs(precio-y))[0];
+    if(z){lineas.push(linea(z,"#fcd535","ENTRADA posible "+(lado===1?"LONG":"SHORT"),1,2),linea(z-lado*atr,"#ff7828","SL sug."));texto="Entrada posible en FVG (sin confirmar)";}
+   }
+   caja.innerHTML=`<b>${sym} ${tf}</b><br><b style="color:#0ecb81">LONG ${long}%</b> · <b style="color:#f6465d">SHORT ${100-long}%</b>
+    <div style="height:6px;background:#f6465d;border-radius:3px"><div style="height:6px;width:${long}%;background:#0ecb81;border-radius:3px"></div></div>
+    ${texto}<br><small style="color:#848e9c">Puntaje de indicadores, no garantía.<br>Acierto pasado a 5 velas: ${h.n?h.pct+"% de "+h.n+" casos":"sin casos"}</small>`;
+  }catch(e){caja.textContent="Análisis: "+e.message;}
+ }
+
+ // Entrada de mis posiciones abiertas
+ setInterval(()=>{
+  const nueva=currentSymbol+JSON.stringify(livePositions.map(p=>[p.side,p.entryPrice]));
+  if(nueva===firma)return;firma=nueva;borrar(mias);
+  livePositions.forEach(p=>mias.push(linea(Number(p.entryPrice),p.side==="LONG"?"#0ecb81":"#f6465d","MI ENTRADA "+p.side,0,3)));
+ },1000);
+
+ const original=analizarPar;
+ analizarPar=async function(){await Promise.all([original(),dibujar()]);};
+ dibujar();
+});
+</script>
+<script>
+// ===== Panel 3: liquidez multitemporal =====
+window.addEventListener("DOMContentLoaded",()=>{
+ const N=3;
+// giro: lado 1 = máximo (BSL), -1 = mínimo (SSL). Se conoce N velas después.
+function giros(v){
+ const g=[];
+ for(let i=N;i<v.length-N;i++)for(const lado of [1,-1]){
+  const x=c=>lado>0?c.high:-c.low;
+  if(v.slice(i-N,i+N+1).every(c=>x(c)<=x(v[i])))g.push({lado,i,p:lado>0?v[i].high:v[i].low,listo:v[i+N].fin,libre:true});
+ }
+ return g;
+}
+function analizar(v,h){
+ const atr=v.slice(-50).reduce((s,c)=>s+c.high-c.low,0)/50;
+ const locales=giros(v),altos=giros(h).map(g=>({...g,htf:true}));
+ const niveles=[...altos,...locales];
+ // liquidez HTF ya tomada antes de que empiecen las velas locales
+ for(const n of altos)if(h.some(c=>c.time>=n.listo&&c.fin<v[0].time&&(c.high-n.p)*n.lado>0&&n.lado>0||c.time>=n.listo&&c.fin<v[0].time&&n.lado<0&&c.low<n.p))n.libre=false;
+ let s=null;
+ v.forEach((c,i)=>{
+  for(const n of niveles){
+   if(!n.libre||c.time<n.listo)continue;
+   const ext=n.lado>0?c.high:c.low;
+   if((ext-n.p)*n.lado<=0)continue;
+   n.libre=false;
+   if((c.close-n.p)*n.lado<0){                       // barrido
+    const previos=locales.filter(g=>g.lado===-n.lado&&g.i<i&&g.listo<=c.time);
+    if(previos.length&&(!s||s.choch==null||s.fin))s={dir:-n.lado,i,ext,ref:previos.at(-1).p,htf:n.htf,choch:null,fvg:null,fin:null,dentro:false};
+   }
+  }
+  if(!s||s.fin||i<=s.i)return;
+  const d=s.dir;
+  if((c.close-s.ext)*d<0){s.fin=s.dentro?"Tocó el SL":"Invalidado: extremo del barrido superado";return;}
+  if(s.choch==null){
+   if((c.close-s.ref)*d>0)s.choch=i;
+   else if(i-s.i>30)s.fin="Caducado: no hubo CHoCH";
+   return;
+  }
+  if(!s.fvg){
+   for(let j=Math.max(s.i+2,2);j<=i;j++){
+    const a=v[j-2],b=v[j];
+    if(d>0?b.low>a.high:b.high<a.low)s.fvg={cerca:d>0?b.low:b.high,lejos:d>0?a.high:a.low,i:j};
+   }
+   if(s.fvg){const sl=s.ext-d*atr*.1,riesgo=Math.abs(s.fvg.cerca-sl);
+    const obj=niveles.filter(n=>n.libre&&n.lado===d&&(n.p-s.fvg.cerca)*d>=2*riesgo).sort((x,y)=>(x.p-y.p)*d)[0];
+    Object.assign(s,{sl,tp:obj?obj.p:s.fvg.cerca+d*2*riesgo});}
+   else if(i>s.choch+1)s.fin="Sin FVG en el impulso: no hay entrada";
+   return;
+  }
+  const bajo=d>0?c.low:c.high,alto=d>0?c.high:c.low;
+  if(!s.dentro){
+   if((alto-s.tp)*d>=0){s.fin="El precio se fue sin regresar al FVG";return;}
+   if((bajo-s.fvg.cerca)*d<=0)s.dentro=true;
+   if((c.close-s.fvg.lejos)*d<0)s.fin="Invalidado: FVG mitigado completamente";
+  }else if((bajo-s.sl)*d<=0)s.fin="Tocó el SL";
+  else if((alto-s.tp)*d>=0)s.fin="Llegó al TP";
+ });
+ return{s,niveles,atr};
+}
+
+ const $=id=>document.getElementById(id),TFS={"1m":["15m",0],"3m":["30m",.5],"5m":["1h",1],"15m":["4h",1.5],"1h":["1d",2]};
+ const caja=document.createElement("div");caja.style.cssText="font-size:.76rem;margin:6px 0;line-height:1.5";
+ caja.innerHTML='<label><input type="checkbox" id="usaLiq" checked> El bot usa liquidez multitemporal (una sola entrada, con SL y TP)</label><div id="liqTxt">Analizando…</div>';
+ document.querySelector(".panel-3 .ai-control-bar").after(caja);
+ const activa=()=>$("usaLiq").checked;
+ let orden=JSON.parse(localStorage.getItem("liq_orden")||"null"),usadas=JSON.parse(localStorage.getItem("liq_usadas")||"[]"),mejor=null,vivas=[],lineas=[],ocupado=false,escaneado="",vuelta=0;
+ const guardar=()=>{localStorage.setItem("liq_orden",JSON.stringify(orden));localStorage.setItem("liq_usadas",JSON.stringify(usadas.slice(-30)));};
+
+ async function velas(sym,tf){
+  const r=await fetch(`${getBaseUrl()}/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=500`);if(!r.ok)throw Error("sin velas "+tf);
+  const raw=(await r.json()).slice(0,-1).map(x=>x.slice(0,11).map(Number));
+  return{raw,v:raw.map(k=>({time:k[0]/1000,fin:k[6]/1000,open:k[1],high:k[2],low:k[3],close:k[4]}))};
+ }
+ async function escanear(){
+  const sym=currentSymbol,precio=currentPrice,lev=Number($("leverageInput").value)||75,filas=[],lista=[];
+  const nombres=[...new Set(Object.entries(TFS).flatMap(([a,b])=>[a,b[0]]))];
+  const D={};await Promise.all(nombres.map(async t=>D[t]=await velas(sym,t)));
+  if(sym!==currentSymbol||!(precio>0))return;
+  for(const [tf,[htf,peso]] of Object.entries(TFS)){
+   const {s,atr}=analizar(D[tf].v,D[htf].v);let estado="sin barrido";
+   if(s){
+    const d=s.dir,lado=d>0?"LONG":"SHORT";
+    estado=s.fin?s.fin:!s.fvg?lado+": falta CHoCH/FVG":s.dentro?lado+": ya entró, no perseguir":lado+" esperando en "+formatPrice(s.fvg.cerca);
+    if(s.fvg&&!s.fin&&!s.dentro){
+     const e=s.fvg.cerca,riesgo=Math.abs(e-s.sl)/e,rr=Math.abs(s.tp-e)/Math.abs(e-s.sl),favor=anCalcular(D[htf].raw).di===d;
+     if((precio-e)*d<=0)estado=lado+": precio ya en la zona";
+     else if(riesgo>.8/lev)estado=lado+": SL más lejos que la liquidación";
+     else if(riesgo<.0015)estado=lado+": SL muy corto para las comisiones";
+     else lista.push({sym,tf,d,e,sl:s.sl,tp:s.tp,rr,favor,htf:s.htf,id:sym+tf+d+D[tf].v[s.i].time,
+      nota:(s.htf?2:0)+(favor?2:0)+peso+Math.min(rr,3)-Math.min(Math.abs(precio-e)/atr,5)*.5});
+    }
+   }
+   filas.push(`<b>${tf}</b> ${estado}`);
+  }
+  vivas=lista;mejor=lista.filter(x=>!usadas.includes(x.id)).sort((a,b)=>b.nota-a.nota)[0]||null;escaneado=sym;
+  $("liqTxt").innerHTML=filas.join("<br>")+"<br>"+(mejor?`<b style="color:#fcd535">Mejor: ${mejor.d>0?"LONG":"SHORT"} ${mejor.tf} @ ${formatPrice(mejor.e)} | SL ${formatPrice(mejor.sl)} | TP ${formatPrice(mejor.tp)} | ${mejor.rr.toFixed(1)}R${mejor.favor?" | a favor de "+TFS[mejor.tf][0]:" | en contra de "+TFS[mejor.tf][0]}</b>`:"<b>Ninguna entrada válida: esperar.</b>");
+  lineas.forEach(l=>candleSeries.removePriceLine(l));
+  lineas=mejor?[["e","#fcd535","BOT entrada "],["sl","#ff4d4d","BOT SL "],["tp","#4d8dff","BOT TP "]].map(([k,color,t])=>candleSeries.createPriceLine({price:mejor[k],color,title:t+mejor.tf,lineWidth:2,lineStyle:3,axisLabelVisible:true})):[];
+ }
+
+ // ---- Órdenes ----
+ const api=(m,ruta,p)=>signedRequest(m,ruta,p);
+ const algo=async(o,type,precio)=>{const q={algoType:"CONDITIONAL",symbol:o.sym,side:o.d>0?"SELL":"BUY",type,triggerPrice:precio,closePosition:"true",workingType:"CONTRACT_PRICE"};if(o.hedge)q.positionSide=o.ps;return(await api("POST","/fapi/v1/algoOrder",q)).algoId;};
+ const quitar=async id=>{if(id)try{await api("DELETE","/fapi/v1/algoOrder",{algoId:id});}catch(e){}};
+ const posiciones=async s=>(await api("GET","/fapi/v2/positionRisk",{symbol:s})).filter(p=>Number(p.positionAmt)!==0);
+ async function operar(){
+  if(!credentials().key)return;
+  const o=orden;
+  if(!o){
+   const m=mejor;
+   if(!botAutoActive||!activa()||!m||m.sym!==currentSymbol||(currentPrice-m.e)*m.d<=0)return;
+   if((await posiciones(m.sym)).length)return;
+   const lev=Number($("leverageInput").value)||75,min=exchangeFilters.minNotional*1.05,e=formatPrice(m.e);
+   const qty=makeValidQty(Math.max(.27*lev,min)/Number(e),Number(e),min),hedge=await resolveHedgeMode(),ps=m.d>0?"LONG":"SHORT";
+   await setLeverageOnBinance(m.sym,lev);
+   const q={symbol:m.sym,side:m.d>0?"BUY":"SELL",type:"LIMIT",timeInForce:"GTC",quantity:qty,price:e};if(hedge)q.positionSide=ps;
+   const r=await api("POST","/fapi/v1/order",q);
+   orden={...m,slp:formatPrice(m.sl),tpp:formatPrice(m.tp),oid:r.orderId,hedge,ps,llena:false};usadas.push(m.id);guardar();
+   return appendBotLog(`📌 LIMIT ${ps} ${qty} @ ${e} (${m.tf})`);
+  }
+  if(!o.llena){
+   const q=()=>api("GET","/fapi/v1/order",{symbol:o.sym,orderId:o.oid});let r=await q();
+   const sigue=botAutoActive&&activa()&&o.sym===currentSymbol&&escaneado===o.sym&&vivas.some(x=>x.id===o.id);
+   const apagado=!botAutoActive||!activa()||o.sym!==currentSymbol;
+   if(r.status==="NEW"&&(sigue||(!apagado&&escaneado!==o.sym)))return;
+   if(r.status==="NEW"||r.status==="PARTIALLY_FILLED"){try{await api("DELETE","/fapi/v1/order",{symbol:o.sym,orderId:o.oid});}catch(e){}r=await q();}
+   if(!(Number(r.executedQty)>0)){orden=null;guardar();return appendBotLog("Límite cancelada: la señal dejó de ser válida.");}
+   o.llena=true;o.qty=r.executedQty;guardar();
+  }
+  if(!(await posiciones(o.sym)).some(p=>!o.hedge||p.positionSide===o.ps)){
+   await quitar(o.slId);await quitar(o.tpId);orden=null;guardar();return appendBotLog("Operación de liquidez cerrada.");
+  }
+  if(!o.slId){
+   try{o.slId=await algo(o,"STOP_MARKET",o.slp);guardar();}
+   catch(e){
+    appendBotLog("❌ Sin SL ("+e.message+"). Cierro a mercado.");
+    const q={symbol:o.sym,side:o.d>0?"SELL":"BUY",type:"MARKET",quantity:o.qty};if(o.hedge)q.positionSide=o.ps;else q.reduceOnly="true";
+    await api("POST","/fapi/v1/order",q);orden=null;return guardar();
+   }
+  }
+  if(!o.tpId){o.tpId=await algo(o,"TAKE_PROFIT_MARKET",o.tpp);guardar();appendBotLog("🛡️ SL y TP puestos en Binance.");}
+ }
+
+ // En modo liquidez no se usa la rejilla LONG+SHORT ni se promedia
+ const g=openInitialBotGrid,ev=evaluateBotStrategy,ex=executeBotCycle;
+ openInitialBotGrid=async()=>{if(!activa())return g();};
+ evaluateBotStrategy=()=>{if(!activa())return ev();currentBotPlan={ready:false,orders:[]};$("btnPlaceHedgeLimit").disabled=true;$("aiDecisionBox").innerHTML="<b>Bot:</b> "+(botAutoActive?orden?(orden.llena?"en posición":"esperando la límite")+" "+orden.tf:"buscando entrada":"apagado (solo analiza)");};
+ executeBotCycle=async m=>{if(!activa())return ex(m);};
+
+ setInterval(async()=>{
+  if(ocupado)return;ocupado=true;
+  try{
+   if(vuelta++%4===0||escaneado!==currentSymbol)await escanear();
+   await operar();evaluateBotStrategy();
+  }catch(e){appendBotLog("⚠️ Liquidez: "+e.message);}
+  finally{ocupado=false;}
+ },5000);
+});
 </script>
 </body>
 </html>
