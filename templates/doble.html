@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bot doble límite</title>
+<style>
+body{margin:0;padding:10px;background:#0b0e11;color:#eaecef;font:13px system-ui,sans-serif}
+.f{display:flex;flex-wrap:wrap;gap:8px;align-items:end}label{display:flex;flex-direction:column;font-size:11px;color:#848e9c}
+input,select,button{background:#1e2329;color:#fff;border:1px solid #2b3139;border-radius:5px;padding:7px;width:105px}
+button{font-weight:700;cursor:pointer}#g{height:55vh;margin:8px 0}#est{line-height:1.7}#log{font:11px monospace;color:#848e9c;white-space:pre-wrap;max-height:25vh;overflow:auto}
+</style></head><body>
+<div class="f">
+<label>Moneda<input id="par" value="1000PEPE"></label>
+<label>Temporalidad<select id="tf"><option>1m</option><option>3m</option><option selected>5m</option><option>15m</option></select></label>
+<label>Modo<select id="modo"><option value="sim">SIMULACIÓN</option><option value="real">REAL</option></select></label>
+<label>Entrada a mercado<select id="entrada"><option value="siempre">Cada ciclo</option><option value="primera">Solo la primera</option></select></label>
+<label>Margen USDT<input id="margen" type="number" value="0.07" step="0.01"></label>
+<label>Apalancamiento<input id="lev" type="number" value="75"></label>
+<label>Ganancia mín %<input id="gan" type="number" value="0.12" step="0.01"></label>
+<label>Pérdida máx USDT<input id="tope" type="number" value="0.5" step="0.1"></label>
+<label>Seguridad para cortar %<input id="seg" type="number" value="90" min="50" max="100"></label>
+<label>Velas mínimas<input id="velas" type="number" value="3" min="0"></label>
+<label>API Key<input id="key" type="password" autocomplete="off"></label>
+<label>API Secret<input id="sec" type="password" autocomplete="off"></label>
+<button id="ini" style="background:#0ecb81;color:#000">INICIAR</button><button id="fin">DETENER</button><button id="todo" style="background:#f6465d">CERRAR TODO</button>
+</div>
+<div id="g"></div><div id="est">Detenido.</div><div id="log"></div>
+<script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"></script>
+<script>
+const $=id=>document.getElementById(id),API="https://fapi.binance.com",MK=.0002,TK=.0005,sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let C=null,L={},neto=0,timer=null,ocupado=false,off=0,info={},vela=0,espera=0;
+const log=m=>$("log").textContent=new Date().toLocaleTimeString()+" "+m+"\n"+$("log").textContent.slice(0,4000);
+const chart=LightweightCharts.createChart($("g"),{autoSize:true,layout:{background:{color:"#0b0e11"},textColor:"#848e9c"},grid:{vertLines:{color:"#161a1e"},horzLines:{color:"#161a1e"}},timeScale:{timeVisible:true}});
+const sv=chart.addCandlestickSeries({priceFormat:{type:"price",precision:7,minMove:1e-7}});
+const se=["#f0b90b","#3861fb","#c850c0"].map(color=>chart.addLineSeries({color,lineWidth:1,priceLineVisible:false,lastValueVisible:false}));
+let lineas=[];
+
+async function req(metodo,ruta,p={},firma=true){
+ let q=new URLSearchParams(p);
+ if(firma){q.set("timestamp",Date.now()+off);q.set("recvWindow",10000);
+  const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(C.sec),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const h=await crypto.subtle.sign("HMAC",k,new TextEncoder().encode(q.toString()));
+  q.set("signature",[...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,"0")).join(""));}
+ const r=await fetch(API+ruta+"?"+q,{method:metodo,headers:firma?{"X-MBX-APIKEY":C.key}:{}}),j=await r.json();
+ if(r.status===429||r.status===418){clearInterval(timer);log("Binance limitó las consultas: bot detenido.");}
+ if(!r.ok)throw Error(j.msg||r.status);return j;
+}
+const red=(x,paso,f=Math.round)=>(f(x/paso+(f===Math.ceil?-1e-9:0))*paso).toFixed((String(+paso).split("e-")[1]|0)||(String(+paso).split(".")[1]||"").length);
+const orden=(m,p)=>req(m,"/fapi/v1/order",{symbol:C.par,...p});
+const lado=(d,cerrar)=>({side:(d>0)!==!!cerrar?"BUY":"SELL",positionSide:d>0?"LONG":"SHORT"});
+const guardar=()=>{if(C.real)localStorage.setItem("doble_"+C.par,JSON.stringify(L));};
+
+// ---- Lectura del gráfico ----
+const ema=(a,n)=>{let e=a[0];return a.map(x=>e+=(x-e)*2/(n+1));};
+function leer(v){
+ const c=v.map(x=>x.close),p=c.at(-1),E=[35,50,200].map(n=>ema(c,n));
+ let g=0,b=0,atr=0;for(let i=v.length-14;i<v.length;i++){const d=c[i]-c[i-1];d>0?g+=d:b-=d;atr+=(v[i].high-v[i].low)/14;}
+ const rsi=b?100-100/(1+g/b):100;
+ let ph=null,pl=null,est=0,tipo="—";const altos=[],bajos=[];
+ for(let i=6;i<v.length;i++){
+  const m=i-3,z=v.slice(m-3,i+1);
+  if(v[m].high===Math.max(...z.map(x=>x.high))){ph=v[m].high;altos.push(ph);}
+  if(v[m].low===Math.min(...z.map(x=>x.low))){pl=v[m].low;bajos.push(pl);}
+  if(ph&&c[i]>ph){tipo=est<0?"CHoCH ▲":"BOS ▲";est=1;ph=null;}
+  if(pl&&c[i]<pl){tipo=est>0?"CHoCH ▼":"BOS ▼";est=-1;pl=null;}
+ }
+ const fvg=[];
+ for(let i=v.length-100;i<v.length;i++)for(const d of [1,-1]){
+  const cerca=d>0?v[i].low:v[i].high,lejos=d>0?v[i-2].high:v[i-2].low;
+  if((cerca-lejos)*d>0&&!v.slice(i+1).some(x=>d>0?x.low<=lejos:x.high>=lejos))fvg.push({d,cerca});
+ }
+ const bal=fvg.reduce((a,f)=>a+f.d,0)/(fvg.length||1),lim=x=>Math.max(-1,Math.min(1,x));
+ const s=(E.reduce((a,e)=>a+Math.sign(p-e.at(-1)),0)+lim((rsi-50)/20)+2*est+bal)/7;
+ return{p,E,atr,rsi,est,tipo,fvg,altos,bajos,s};
+}
+// entrada: el soporte/resistencia (FVG o giro) más cercano, entre 0.3 y 2 ATR
+function nivel(a,d){
+ const z=[...a.fvg.filter(f=>f.d===d).map(f=>f.cerca),...(d>0?a.bajos:a.altos).slice(-10)]
+  .filter(x=>(a.p-x)*d>a.atr*.3&&(a.p-x)*d<a.atr*2).sort((x,y)=>(y-x)*d);
+ return z[0]??a.p-d*a.atr*.6;
+}
+
+// ---- Operativa ----
+async function poner(d,a,mercado){
+ if(mercado){
+  const min=Math.max(info.minNot*1.05,C.margen*C.lev),q=red(Math.max(min/a.p,info.minQty),info.step,Math.ceil),x={st:"open",e:a.p,q:+q,tk:true};
+  if(C.real){const o=await orden("POST",{type:"MARKET",quantity:q,newOrderRespType:"RESULT",...lado(d)});x.e=+o.avgPrice||a.p;x.q=+o.executedQty||+q;}
+  L[d]=x;guardar();return log(`MERCADO ${d>0?"LONG":"SHORT"} ${x.q} @ ${x.e} (margen ${(x.q*x.e/C.lev).toFixed(3)})`);
+ }
+ const e=red(nivel(a,d),info.tick),min=Math.max(info.minNot*1.02,C.margen*C.lev),q=red(Math.max(min/+e,info.minQty),info.step,Math.ceil);
+ const x={st:"pend",e:+e,q:+q};
+ if(C.real){const o=await orden("POST",{type:"LIMIT",timeInForce:"GTX",quantity:q,price:e,newOrderRespType:"RESULT",...lado(d)});if(o.status==="EXPIRED")return;x.oid=o.orderId;}
+ L[d]=x;guardar();log(`LIMIT ${d>0?"LONG":"SHORT"} ${q} @ ${e} (margen ${(q*e/C.lev).toFixed(3)})`);
+}
+async function cancelar(d){
+ const x=L[d];if(C.real){try{await orden("DELETE",{orderId:x.oid});}catch(e){}
+  const o=await orden("GET",{orderId:x.oid});
+  if(+o.executedQty>0){Object.assign(x,{st:"open",q:+o.executedQty});return guardar();}
+  if(o.status==="NEW")return;}
+ delete L[d];guardar();
+}
+async function quitar(x){
+ if(x.tpid)try{await orden("DELETE",{orderId:x.tpid});}catch(e){}
+ if(x.slid)try{await req("DELETE","/fapi/v1/algoOrder",{algoId:x.slid});}catch(e){}
+}
+function anotar(d,salida,taker,motivo){
+ const x=L[d],n=(salida-x.e)*x.q*d-x.q*(x.e*(x.tk?TK:MK)+salida*(taker?TK:MK));
+ neto+=n;x.st="done";guardar();log(`${d>0?"LONG":"SHORT"} ${motivo} @ ${salida} | ${n>=0?"+":""}${n.toFixed(4)} USDT`);
+}
+async function cerrar(d,a,motivo){   // primero límite; si en 5 s no sale, a mercado
+ const x=L[d];if(!C.real)return anotar(d,a.p,true,motivo);
+ let hecho=0;
+ if(x.tpid){try{await orden("DELETE",{orderId:x.tpid});}catch(e){}hecho=+(await orden("GET",{orderId:x.tpid})).executedQty;x.tpid=null;}
+ let resto=+red(x.q-hecho,info.step),precio=x.tp||a.p,taker=false;
+ if(resto>0){
+  const b=await req("GET","/fapi/v1/ticker/bookTicker",{symbol:C.par},false);precio=+(d>0?b.askPrice:b.bidPrice);
+  const o=await orden("POST",{type:"LIMIT",timeInForce:"GTX",quantity:resto,price:red(precio,info.tick),newOrderRespType:"RESULT",...lado(d,true)});
+  await sleep(5000);try{await orden("DELETE",{orderId:o.orderId});}catch(e){}
+  resto=+red(resto-(await orden("GET",{orderId:o.orderId})).executedQty,info.step);
+  if(resto>0){await orden("POST",{type:"MARKET",quantity:resto,...lado(d,true)});precio=a.p;taker=true;}
+ }
+ await quitar(x);anotar(d,precio,taker,motivo);
+}
+async function gestionar(d,a,actual){
+ const x=L[d];
+ if(x.st==="pend"){
+  if(C.real){const o=await orden("GET",{orderId:x.oid});
+   if(o.status==="FILLED")Object.assign(x,{st:"open",q:+o.executedQty});
+   else if(o.status==="PARTIALLY_FILLED")await cancelar(d);
+   else if(o.status!=="NEW"){delete L[d];return guardar();}}
+  else if((actual-x.e)*d<=0)x.st="open";
+  if(x.st!=="open")return;
+  log(`${d>0?"LONG":"SHORT"} ejecutada @ ${x.e}`);guardar();
+ }
+ if(x.st!=="open")return;
+ // SL de emergencia: antes de la liquidación
+ if(!x.sl){x.sl=+red(x.e-d*Math.min(a.atr*2.5,x.e*.8/C.lev),info.tick);guardar();}
+ if(C.real&&!x.slid){
+  try{x.slid=(await req("POST","/fapi/v1/algoOrder",{algoType:"CONDITIONAL",symbol:C.par,type:"STOP_MARKET",triggerPrice:red(x.sl,info.tick),quantity:x.q,...lado(d,true)})).algoId;guardar();}
+  catch(e){log("Sin SL: "+e.message);return cerrar(d,a,"cierre de seguridad");}
+ }
+ if(C.real){
+  if(x.tpid&&(await orden("GET",{orderId:x.tpid})).status==="FILLED"){await quitar({slid:x.slid});return anotar(d,x.tp,false,"TP");}
+  const s=await req("GET","/fapi/v1/algoOrder",{algoId:x.slid});
+  if(s.algoStatus!=="NEW"){await quitar({tpid:x.tpid});return anotar(d,+s.actualPrice||x.sl,true,"SL");}
+ }else{
+  if((actual-x.sl)*d<=0)return anotar(d,x.sl,true,"SL");
+  if(x.tp&&(actual-x.tp)*d>=0)return anotar(d,x.tp,false,"TP");
+ }
+ // Las dos avanzan: sin TP ni corte hasta tener la señal fuerte
+ if(!x.t0){x.t0=a.t;guardar();}
+ const fuerza=Math.abs(a.s)*100,dir=Math.sign(a.s),velas=Math.floor((a.t-x.t0)/(parseInt(C.tf)*60));
+ const seguro=fuerza>=C.seg&&a.est===dir&&velas>=C.velas;
+ const otro=L[-d],pareja=otro&&otro.st!=="done",move=(actual-x.e)*d;
+ if(seguro&&dir===-d&&move<0){x.lectura="camino confirmado en contra";return cerrar(d,a,`corte con señal ${fuerza.toFixed(0)}/100`);}
+ if(pareja&&!(seguro&&dir===d)&&!x.tp){x.lectura=`dejando avanzar (señal ${fuerza.toFixed(0)}/${C.seg}, vela ${velas}/${C.velas})`;return;}
+ const contra=a.est===-d&&a.s*d<=-.35,favor=a.est===d&&a.s*d>=.35;
+ x.lectura=favor?"continúa a favor":contra?"en contra, vigilando":"rebote / lateral";
+ const minimo=x.e*C.gan/100,dist=Math.max(minimo,a.atr*(favor?1.5:.5));
+ const tp=+red(x.e+d*(contra?minimo:dist),info.tick,Math.ceil);
+ if(!x.tp||Math.abs(tp-x.tp)>a.atr*.2){
+  if(C.real){
+   if(x.tpid){try{await orden("DELETE",{orderId:x.tpid});}catch(e){}
+    if(+(await orden("GET",{orderId:x.tpid})).executedQty>0)return cerrar(d,a,"TP parcial");x.tpid=null;}
+   x.tpid=(await orden("POST",{type:"LIMIT",timeInForce:"GTC",quantity:x.q,price:red(tp,info.tick),...lado(d,true)})).orderId;
+  }
+  x.tp=tp;guardar();
+ }else if(C.real&&!x.tpid){x.tpid=(await orden("POST",{type:"LIMIT",timeInForce:"GTC",quantity:x.q,price:red(x.tp,info.tick),...lado(d,true)})).orderId;guardar();}
+}
+function pintar(v,a){
+ sv.setData(v);se.forEach((s,i)=>s.setData(v.map((c,j)=>({time:c.time,value:a.E[i][j]}))));
+ lineas.forEach(l=>sv.removePriceLine(l));lineas=[];
+ const l=(price,color,title)=>price&&lineas.push(sv.createPriceLine({price,color,title,lineStyle:2}));
+ let txt=`<b>${C.par}</b> ${a.tipo} | RSI ${a.rsi.toFixed(0)} | puntaje ${a.s.toFixed(2)} | FVG ${a.fvg.length} | neto ≈ <b>${neto.toFixed(4)}</b> USDT`;
+ for(const d of [1,-1]){const x=L[d],n=d>0?"LONG":"SHORT";if(!x||x.st==="done")continue;
+  l(x.e,d>0?"#0ecb81":"#f6465d",n);l(x.tp,"#3861fb","TP "+n);l(x.sl,"#ff7828","SL "+n);
+  txt+=`<br>${n}: ${x.st==="pend"?"límite esperando":"abierta, "+(x.lectura||"")} @ ${x.e}`;}
+ $("est").innerHTML=txt;
+}
+async function ciclo(){
+ if(ocupado)return;ocupado=true;
+ try{
+  const raw=await req("GET","/fapi/v1/klines",{symbol:C.par,interval:C.tf,limit:500},false);
+  const v=raw.map(k=>({time:k[0]/1000,open:+k[1],high:+k[2],low:+k[3],close:+k[4]})),actual=v.at(-1).close,t=v.at(-1).time,a={...leer(v.slice(0,-1)),t};
+  for(const d of [1,-1])if(L[d])await gestionar(d,{...a,p:actual},actual);
+  const x=Object.entries(L),abiertas=x.filter(([,l])=>l.st==="open").length,cerradas=x.some(([,l])=>l.st==="done");
+  if(!abiertas){
+   // sin posiciones: se termina el ciclo o se actualizan las dos límites
+   if(cerradas||(t!==vela&&x.length)){
+    for(const [d,l] of x)if(l.st==="pend")await cancelar(d);
+    if(!Object.values(L).some(l=>l.st==="open")){L={};guardar();if(cerradas)espera=t;}
+   }
+   if(neto<=-C.tope){clearInterval(timer);log("Llegó a la pérdida máxima. Bot detenido.");}
+   else if(t!==espera){
+    const mercado=(C.entrada==="siempre"||!C.hechos)&&!Object.keys(L).length;
+    try{for(const d of [1,-1])if(!L[d])await poner(d,{...a,p:actual},mercado);}
+    catch(e){
+     if(mercado){log("No entraron las dos ("+e.message+"): cierro la que abrió.");for(const d of [1,-1])if(L[d])await cerrar(d,{...a,p:actual},"entrada incompleta");clearInterval(timer);}
+     throw e;
+    }
+    C.hechos=true;vela=t;
+    if(mercado)for(const d of [1,-1])if(L[d])await gestionar(d,{...a,p:actual},actual);   // SL y TP de inmediato
+   }
+  }
+  pintar(v,{...a,E:[35,50,200].map(n=>ema(v.map(c=>c.close),n))});
+ }catch(e){log("Error: "+e.message);}
+ finally{ocupado=false;}
+}
+async function detener(){
+ clearInterval(timer);timer=null;while(ocupado)await sleep(200);
+ if(C)for(const d in L)if(L[d].st==="pend")try{await cancelar(d);}catch(e){log("Revisa en Binance: "+e.message);}
+}
+$("ini").onclick=async()=>{
+ await detener();
+ let par=$("par").value.trim().toUpperCase().replace(/[\/\s]/g,"");if(!par.endsWith("USDT"))par+="USDT";
+ C={par,entrada:$("entrada").value,tf:$("tf").value,real:$("modo").value==="real",margen:+$("margen").value,lev:+$("lev").value,gan:+$("gan").value,tope:+$("tope").value,seg:+$("seg").value,velas:+$("velas").value,key:$("key").value.trim(),sec:$("sec").value.trim()};
+ try{
+  const s=(await req("GET","/fapi/v1/exchangeInfo",{},false)).symbols.find(x=>x.symbol===par);if(!s)throw Error("Ese par no existe en Futuros");
+  const f=n=>s.filters.find(x=>x.filterType===n);
+  info={tick:+f("PRICE_FILTER").tickSize,step:+f("LOT_SIZE").stepSize,minQty:+f("LOT_SIZE").minQty,minNot:+f("MIN_NOTIONAL").notional};
+  off=(await req("GET","/fapi/v1/time",{},false)).serverTime-Date.now();
+  L=C.real?JSON.parse(localStorage.getItem("doble_"+par)||"{}"):{};neto=0;vela=espera=0;
+  if(C.real){
+   if(!C.key||!C.sec)throw Error("Faltan las claves");
+   if(!confirm(`DINERO REAL en ${par}: margen ${C.margen} x${C.lev}, LONG y SHORT, margen cruzado. ¿Continuar?`))return;
+   if(!(await req("GET","/fapi/v1/positionSide/dual")).dualSidePosition)throw Error("Activa Hedge Mode en Binance");
+   try{await req("POST","/fapi/v1/marginType",{symbol:par,marginType:"CROSSED"});}catch(e){if(!/No need/.test(e.message))log("Margen: "+e.message);}
+   await req("POST","/fapi/v1/leverage",{symbol:par,leverage:C.lev});
+  }
+  log("Iniciado "+(C.real?"REAL ":"SIMULACIÓN ")+par);ciclo();timer=setInterval(ciclo,3000);
+ }catch(e){log("❌ "+e.message);}
+};
+$("fin").onclick=async()=>{await detener();log("Detenido. Las posiciones abiertas conservan su TP y SL.");};
+$("todo").onclick=async()=>{
+ if(!C||!confirm("¿Cerrar las posiciones del bot?"))return;await detener();
+ const v=await req("GET","/fapi/v1/ticker/price",{symbol:C.par},false);
+ for(const d of [1,-1])if(L[d]?.st==="open")try{await cerrar(d,{p:+v.price},"cierre manual");}catch(e){log("Revisa en Binance: "+e.message);}
+ L={};guardar();
+};
+onbeforeunload=e=>{if(timer)e.preventDefault();};
+</script></body></html>
