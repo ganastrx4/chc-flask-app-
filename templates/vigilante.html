@@ -7,15 +7,17 @@ input,select,button{background:#1e2329;color:#fff;border:1px solid #2b3139;borde
 table{width:100%;border-collapse:collapse;margin:12px 0}td,th{border-bottom:1px solid #2b3139;padding:6px;text-align:left}
 #log{font:11px monospace;color:#848e9c;white-space:pre-wrap}
 </style></head><body>
-<h3>Vigilante: no dejar caer la posición que queda</h3>
+<h3>Vigilante: saca a mercado la posición que pierda 10 %</h3>
 <div class="f">
 <label>API Key<input id="key" type="password" autocomplete="off"></label>
 <label>API Secret<input id="sec" type="password" autocomplete="off"></label>
 <label>Cuenta<select id="red"><option value="https://fapi.binance.com">Real</option><option value="https://testnet.binancefuture.com">Testnet</option></select></label>
 <label>Acción<select id="accion"><option value="cerrar">Cerrar a mercado</option><option value="avisar">Solo avisar</option></select></label>
-<label>Caída %<input id="pct" type="number" value="3" step="0.5" min="0.1"></label>
+<label>Pares (vacío = TODOS)<input id="par" value="" placeholder="TODOS" size="18"></label>
+<label>Pérdida %<input id="pct" type="number" value="10" step="0.5" min="0.1"></label>
 <label>El % es de<select id="medir"><option value="roi">ROI (margen)</option><option value="precio">Precio</option></select></label>
-<label>Contar desde<select id="desde"><option value="pico">Su mejor punto</option><option value="entrada">La entrada</option></select></label>
+<label>TP: activar en ROI %<input id="act" type="number" value="15" step="1" min="1"></label>
+<label>TP: retroceso ROI %<input id="ret" type="number" value="3" step="0.5" min="0.5"></label>
 <button id="ini" style="background:#0ecb81;color:#000">VIGILAR</button><button id="fin">DETENER</button>
 </div>
 <div id="est">Detenido.</div>
@@ -23,7 +25,8 @@ table{width:100%;border-collapse:collapse;margin:12px 0}td,th{border-bottom:1px 
 <div id="log"></div>
 <script>
 const $=id=>document.getElementById(id);
-let C=null,timer=null,ocupado=false,off=0,E=JSON.parse(localStorage.getItem("vigilante")||"{}");
+let C=null,timer=null,ocupado=false,off=0;
+const avisos=new Set(),picos=new Map();
 const log=m=>$("log").textContent=new Date().toLocaleTimeString()+" "+m+"\n"+$("log").textContent.slice(0,4000);
 
 async function req(metodo,ruta,p={}){
@@ -46,34 +49,25 @@ async function revisar(){
  if(ocupado)return;ocupado=true;
  try{
   const pos=(await req("GET","/fapi/v2/positionRisk")).filter(p=>Number(p.positionAmt)!==0&&p.positionSide!=="BOTH");
-  const porPar={};pos.forEach(p=>(porPar[p.symbol]??=[]).push(p));
-  for(const s in E)if(!porPar[s])delete E[s];
   const filas=[];
-  for(const [sym,lista] of Object.entries(porPar)){
-   if(lista.length===2)E[sym]={dos:true};                        // se vieron las dos
-   for(const p of lista){
-    const d=p.positionSide==="LONG"?1:-1,entrada=+p.entryPrice,mov=(+p.markPrice-entrada)*d/entrada*100;
-    const roi=mov*p.leverage,valor=C.medir==="roi"?roi:mov;
-    let estado=lista.length===2?"Las dos abiertas":"No vigilo: no vi abrir su pareja";
-    const v=E[sym];
-    if(lista.length===1&&v?.dos){
-     if(v.lado!==p.positionSide){v.lado=p.positionSide;v.pico=valor;v.avisado=false;log(`${sym}: queda solo ${v.lado}, la vigilo.`);}
-     v.pico=Math.max(v.pico,valor);
-     const base=C.desde==="pico"?v.pico:0,caida=base-valor;
-     estado=`Vigilada: cayó ${Math.max(0,caida).toFixed(2)}% de ${C.pct}%`;
-     if(caida>=C.pct){
-      if(C.accion==="avisar"){if(!v.avisado){v.avisado=true;log(`AVISO: ${sym} ${v.lado} cayó ${caida.toFixed(2)}% (no cierro).`);}}
-      else{
-       await req("POST","/fapi/v1/order",{symbol:sym,side:d>0?"SELL":"BUY",positionSide:p.positionSide,type:"MARKET",quantity:String(Math.abs(+p.positionAmt))});
-       log(`CERRADA ${sym} ${p.positionSide} a mercado | ROI aprox ${roi.toFixed(2)}%`);
-       await limpiar(sym,p.positionSide);delete E[sym];estado="Cerrada";
-      }
-     }
+  for(const p of pos.filter(x=>!C.pares.length||C.pares.includes(x.symbol))){
+   const d=p.positionSide==="LONG"?1:-1,entrada=+p.entryPrice,mov=(+p.markPrice-entrada)*d/entrada*100,roi=mov*p.leverage;
+   const perdida=Math.max(0,-(C.medir==="roi"?roi:mov)),clave=p.symbol+p.positionSide+p.entryPrice;
+   const pico=Math.max(roi,picos.get(clave)??roi);picos.set(clave,pico);
+   const armado=pico>=Math.max(C.act,p.leverage*.1+C.ret),tp=armado&&pico-roi>=C.ret;   // nunca se arma por debajo de las comisiones
+   let estado=armado?`TP activo: máximo ${pico.toFixed(1)}%, cierra en ${(pico-C.ret).toFixed(1)}%`:`Vigilada: pierde ${perdida.toFixed(2)}% de ${C.pct}%`;
+   if(perdida>=C.pct||tp){
+    if(C.accion==="avisar"){if(!avisos.has(clave)){avisos.add(clave);log(`AVISO: ${p.symbol} ${p.positionSide} ${tp?"retrocedió desde "+pico.toFixed(1)+"%":"pierde "+perdida.toFixed(2)+"%"} (no cierro).`);}}
+    else{
+     try{
+     await req("POST","/fapi/v1/order",{symbol:p.symbol,side:d>0?"SELL":"BUY",positionSide:p.positionSide,type:"MARKET",quantity:String(Math.abs(+p.positionAmt))});
+     log(`CERRADA ${p.symbol} ${p.positionSide} a mercado por ${tp?"TP dinámico (máximo "+pico.toFixed(1)+"%)":"pérdida"} | ROI aprox ${roi.toFixed(2)}%`);picos.delete(clave);
+     await limpiar(p.symbol,p.positionSide);estado="Cerrada";
+     }catch(e){estado="❌ "+e.message;log(`NO pude cerrar ${p.symbol} ${p.positionSide}: ${e.message}`);}
     }
-    filas.push(`<tr><td>${sym}</td><td style="color:${d>0?"#0ecb81":"#f6465d"}">${p.positionSide}</td><td>${Math.abs(+p.positionAmt)}</td><td>${roi.toFixed(2)}%</td><td>${estado}</td></tr>`);
    }
+   filas.push(`<tr><td>${p.symbol}</td><td style="color:${d>0?"#0ecb81":"#f6465d"}">${p.positionSide}</td><td>${Math.abs(+p.positionAmt)}</td><td>${roi.toFixed(2)}%</td><td>${estado}</td></tr>`);
   }
-  localStorage.setItem("vigilante",JSON.stringify(E));
   $("filas").innerHTML=filas.join("")||"<tr><td colspan=5>Sin posiciones abiertas.</td></tr>";
   if(timer)$("est").textContent="Vigilando · última lectura "+new Date().toLocaleTimeString();
  }catch(e){$("est").textContent="❌ "+e.message+" (sin vigilancia en esta lectura)";}
@@ -82,12 +76,11 @@ async function revisar(){
 function parar(){clearInterval(timer);timer=null;$("est").textContent="Detenido.";}
 $("ini").onclick=async()=>{
  parar();
- C={key:$("key").value.trim(),sec:$("sec").value.trim(),red:$("red").value,accion:$("accion").value,pct:+$("pct").value,medir:$("medir").value,desde:$("desde").value};
+ C={key:$("key").value.trim(),sec:$("sec").value.trim(),red:$("red").value,accion:$("accion").value,pct:+$("pct").value,medir:$("medir").value,act:+$("act").value,ret:+$("ret").value,pares:$("par").value.toUpperCase().replace(/\//g,"").split(/[,\s]+/).filter(Boolean).map(s=>s.endsWith("USDT")?s:s+"USDT")};
  if(!C.key||!C.sec||!(C.pct>0))return log("Pon las claves y un porcentaje válido.");
- if(C.accion==="cerrar"&&!confirm(`Cerraré a mercado la posición que quede sola si cae ${C.pct}% de ${C.medir==="roi"?"ROI":"precio"}. ¿Continuar?`))return;
+ if(C.accion==="cerrar"&&!confirm(`Cerraré a mercado cualquier posición de ${C.pares.join(", ")||"TODOS los pares"} que pierda ${C.pct}% de ${C.medir==="roi"?"ROI":"precio"}, o que ganando retroceda ${C.ret}% de ROI desde su máximo. ¿Continuar?`))return;
  try{off=(await (await fetch(C.red+"/fapi/v1/time")).json()).serverTime-Date.now();}catch(e){return log("Sin conexión con Binance.");}
- for(const s in E)delete E[s].lado;                              // reinicia el mejor punto
- timer=setInterval(revisar,1500);revisar();
+ picos.clear();timer=setInterval(revisar,1000);revisar();
 };
 $("fin").onclick=parar;
 </script></body></html>
