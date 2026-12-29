@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vigilante de posiciones</title>
+<style>
+body{margin:0;padding:12px;background:#0b0e11;color:#eaecef;font:14px system-ui,sans-serif}
+.f{display:flex;flex-wrap:wrap;gap:8px;align-items:end}label{display:flex;flex-direction:column;gap:2px;font-size:11px;color:#848e9c}
+input,select,button{background:#1e2329;color:#fff;border:1px solid #2b3139;border-radius:5px;padding:8px}input[type=number]{width:80px}button{font-weight:700;cursor:pointer}
+table{width:100%;border-collapse:collapse;margin:12px 0}td,th{border-bottom:1px solid #2b3139;padding:6px;text-align:left}
+#log{font:11px monospace;color:#848e9c;white-space:pre-wrap}
+</style></head><body>
+<h3>Vigilante: no dejar caer la posición que queda</h3>
+<div class="f">
+<label>API Key<input id="key" type="password" autocomplete="off"></label>
+<label>API Secret<input id="sec" type="password" autocomplete="off"></label>
+<label>Cuenta<select id="red"><option value="https://fapi.binance.com">Real</option><option value="https://testnet.binancefuture.com">Testnet</option></select></label>
+<label>Acción<select id="accion"><option value="cerrar">Cerrar a mercado</option><option value="avisar">Solo avisar</option></select></label>
+<label>Caída %<input id="pct" type="number" value="3" step="0.5" min="0.1"></label>
+<label>El % es de<select id="medir"><option value="roi">ROI (margen)</option><option value="precio">Precio</option></select></label>
+<label>Contar desde<select id="desde"><option value="pico">Su mejor punto</option><option value="entrada">La entrada</option></select></label>
+<button id="ini" style="background:#0ecb81;color:#000">VIGILAR</button><button id="fin">DETENER</button>
+</div>
+<div id="est">Detenido.</div>
+<table><thead><tr><th>Par</th><th>Lado</th><th>Cantidad</th><th>ROI</th><th>Estado</th></tr></thead><tbody id="filas"></tbody></table>
+<div id="log"></div>
+<script>
+const $=id=>document.getElementById(id);
+let C=null,timer=null,ocupado=false,off=0,E=JSON.parse(localStorage.getItem("vigilante")||"{}");
+const log=m=>$("log").textContent=new Date().toLocaleTimeString()+" "+m+"\n"+$("log").textContent.slice(0,4000);
+
+async function req(metodo,ruta,p={}){
+ const q=new URLSearchParams(p);q.set("timestamp",Date.now()+off);q.set("recvWindow",10000);
+ const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(C.sec),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ const h=await crypto.subtle.sign("HMAC",k,new TextEncoder().encode(q.toString()));
+ q.set("signature",[...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,"0")).join(""));
+ const r=await fetch(C.red+ruta+"?"+q,{method:metodo,headers:{"X-MBX-APIKEY":C.key}}),j=await r.json();
+ if(r.status===429||r.status===418){parar();log("Binance limitó las consultas: vigilante detenido.");}
+ if(!r.ok)throw Error(j.msg||r.status);return j;
+}
+// quita los TP/SL que quedaron de la posición ya cerrada
+async function limpiar(sym,ps){
+ const salida=ps==="LONG"?"SELL":"BUY",es=o=>o.positionSide===ps&&o.side===salida;
+ try{for(const o of await req("GET","/fapi/v1/openOrders",{symbol:sym}))if(es(o))await req("DELETE","/fapi/v1/order",{symbol:sym,orderId:o.orderId});
+  for(const o of await req("GET","/fapi/v1/openAlgoOrders",{symbol:sym}))if(es(o))await req("DELETE","/fapi/v1/algoOrder",{algoId:o.algoId});
+ }catch(e){log("Revisa órdenes sobrantes en "+sym+": "+e.message);}
+}
+async function revisar(){
+ if(ocupado)return;ocupado=true;
+ try{
+  const pos=(await req("GET","/fapi/v2/positionRisk")).filter(p=>Number(p.positionAmt)!==0&&p.positionSide!=="BOTH");
+  const porPar={};pos.forEach(p=>(porPar[p.symbol]??=[]).push(p));
+  for(const s in E)if(!porPar[s])delete E[s];
+  const filas=[];
+  for(const [sym,lista] of Object.entries(porPar)){
+   if(lista.length===2)E[sym]={dos:true};                        // se vieron las dos
+   for(const p of lista){
+    const d=p.positionSide==="LONG"?1:-1,entrada=+p.entryPrice,mov=(+p.markPrice-entrada)*d/entrada*100;
+    const roi=mov*p.leverage,valor=C.medir==="roi"?roi:mov;
+    let estado=lista.length===2?"Las dos abiertas":"No vigilo: no vi abrir su pareja";
+    const v=E[sym];
+    if(lista.length===1&&v?.dos){
+     if(v.lado!==p.positionSide){v.lado=p.positionSide;v.pico=valor;v.avisado=false;log(`${sym}: queda solo ${v.lado}, la vigilo.`);}
+     v.pico=Math.max(v.pico,valor);
+     const base=C.desde==="pico"?v.pico:0,caida=base-valor;
+     estado=`Vigilada: cayó ${Math.max(0,caida).toFixed(2)}% de ${C.pct}%`;
+     if(caida>=C.pct){
+      if(C.accion==="avisar"){if(!v.avisado){v.avisado=true;log(`AVISO: ${sym} ${v.lado} cayó ${caida.toFixed(2)}% (no cierro).`);}}
+      else{
+       await req("POST","/fapi/v1/order",{symbol:sym,side:d>0?"SELL":"BUY",positionSide:p.positionSide,type:"MARKET",quantity:String(Math.abs(+p.positionAmt))});
+       log(`CERRADA ${sym} ${p.positionSide} a mercado | ROI aprox ${roi.toFixed(2)}%`);
+       await limpiar(sym,p.positionSide);delete E[sym];estado="Cerrada";
+      }
+     }
+    }
+    filas.push(`<tr><td>${sym}</td><td style="color:${d>0?"#0ecb81":"#f6465d"}">${p.positionSide}</td><td>${Math.abs(+p.positionAmt)}</td><td>${roi.toFixed(2)}%</td><td>${estado}</td></tr>`);
+   }
+  }
+  localStorage.setItem("vigilante",JSON.stringify(E));
+  $("filas").innerHTML=filas.join("")||"<tr><td colspan=5>Sin posiciones abiertas.</td></tr>";
+  if(timer)$("est").textContent="Vigilando · última lectura "+new Date().toLocaleTimeString();
+ }catch(e){$("est").textContent="❌ "+e.message+" (sin vigilancia en esta lectura)";}
+ finally{ocupado=false;}
+}
+function parar(){clearInterval(timer);timer=null;$("est").textContent="Detenido.";}
+$("ini").onclick=async()=>{
+ parar();
+ C={key:$("key").value.trim(),sec:$("sec").value.trim(),red:$("red").value,accion:$("accion").value,pct:+$("pct").value,medir:$("medir").value,desde:$("desde").value};
+ if(!C.key||!C.sec||!(C.pct>0))return log("Pon las claves y un porcentaje válido.");
+ if(C.accion==="cerrar"&&!confirm(`Cerraré a mercado la posición que quede sola si cae ${C.pct}% de ${C.medir==="roi"?"ROI":"precio"}. ¿Continuar?`))return;
+ try{off=(await (await fetch(C.red+"/fapi/v1/time")).json()).serverTime-Date.now();}catch(e){return log("Sin conexión con Binance.");}
+ for(const s in E)delete E[s].lado;                              // reinicia el mejor punto
+ timer=setInterval(revisar,1500);revisar();
+};
+$("fin").onclick=parar;
+</script></body></html>
