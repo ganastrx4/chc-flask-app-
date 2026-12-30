@@ -4,18 +4,24 @@
 :root{color-scheme:dark}*{box-sizing:border-box}
 body{margin:0;padding:8px;background:#0b0e11;color:#eaecef;font:13px system-ui,sans-serif}
 h1{font-size:15px;margin:2px 4px 8px;color:#f0b90b}
-#mosaico{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:8px}
+#mosaico{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .p{background:#12161c;border:1px solid #2b3139;border-radius:8px;padding:8px;min-width:0}
-.ancho{grid-column:1/-1}.vacio{display:grid;place-items:center;min-height:110px;border-style:dashed;color:#5a6270}
 .hd{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}.hd b{margin-right:auto}
 input,select{background:#1e2329;color:#fff;border:1px solid #2b3139;border-radius:5px;padding:6px;font-size:13px}input{width:100px}
 canvas{width:100%;height:58vh;min-height:330px;display:block;background:#0b0e11;border-radius:6px}
 .inf{font-size:12px;line-height:1.6;margin:6px 2px;color:#b7bdc6}
-.top{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px;list-style:none;padding:0;margin:6px 0 0;font:12px monospace}
+.top{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));align-content:start;gap:4px;list-style:none;padding:0;margin:6px 0 0;font:12px monospace}
 .top li{background:#1a1f26;border-radius:5px;padding:4px 6px;display:flex;justify-content:space-between;gap:6px}
 .bsl{color:#f6465d}.ssl{color:#0ecb81}.nota{font-size:11px;color:#707a8a;margin-top:6px}
+@media(min-width:900px){
+  .p{display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:auto auto auto 1fr;column-gap:10px}
+  .hd{grid-column:1/-1}
+  canvas{grid-column:1;grid-row:2/5;height:calc(100vh - 110px)}
+  .inf,.top,.nota{grid-column:2;margin-top:0}
+  .top{grid-template-columns:1fr;margin-bottom:8px}
+}
 </style></head><body>
-<h1>Mosaico · paneles independientes</h1>
+<h1>Mosaico · panel de liquidez</h1>
 <main id="mosaico"></main>
 <script>
 //#PURO
@@ -145,7 +151,5 @@ function panelLiquidez(host){
  q(".tf").onchange=e=>{S.tf=e.target.value;cargar();};
  new ResizeObserver(dibujar).observe(cv);cargar();setInterval(()=>{if(!document.hidden)cargar();},4000);
 }
-const mos=document.getElementById("mosaico");
-const e1=document.createElement("section");e1.className="p ancho";mos.appendChild(e1);panelLiquidez(e1);
-["Panel 2 · próximamente","Panel 3 · próximamente"].forEach(t=>{const e=document.createElement("section");e.className="p vacio";e.textContent=t;mos.appendChild(e);});
+const e1=document.createElement("section");e1.className="p";document.getElementById("mosaico").appendChild(e1);panelLiquidez(e1);
 </script></body></html>
