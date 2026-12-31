@@ -1,86 +1,429 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vigilante de posiciones</title>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mosaico de liquidez</title>
 <style>
-body{margin:0;padding:12px;background:#0b0e11;color:#eaecef;font:14px system-ui,sans-serif}
-.f{display:flex;flex-wrap:wrap;gap:8px;align-items:end}label{display:flex;flex-direction:column;gap:2px;font-size:11px;color:#848e9c}
-input,select,button{background:#1e2329;color:#fff;border:1px solid #2b3139;border-radius:5px;padding:8px}input[type=number]{width:80px}button{font-weight:700;cursor:pointer}
-table{width:100%;border-collapse:collapse;margin:12px 0}td,th{border-bottom:1px solid #2b3139;padding:6px;text-align:left}
-#log{font:11px monospace;color:#848e9c;white-space:pre-wrap}
-</style></head><body>
-<h3>Vigilante: saca a mercado la posición que pierda 10 %</h3>
-<div class="f">
-<label>API Key<input id="key" type="password" autocomplete="off"></label>
-<label>API Secret<input id="sec" type="password" autocomplete="off"></label>
-<label>Cuenta<select id="red"><option value="https://fapi.binance.com">Real</option><option value="https://testnet.binancefuture.com">Testnet</option></select></label>
-<label>Acción<select id="accion"><option value="cerrar">Cerrar a mercado</option><option value="avisar">Solo avisar</option></select></label>
-<label>Pares (vacío = TODOS)<input id="par" value="" placeholder="TODOS" size="18"></label>
-<label>Pérdida %<input id="pct" type="number" value="10" step="0.5" min="0.1"></label>
-<label>El % es de<select id="medir"><option value="roi">ROI (margen)</option><option value="precio">Precio</option></select></label>
-<label>TP: activar en ROI %<input id="act" type="number" value="15" step="1" min="1"></label>
-<label>TP: retroceso ROI %<input id="ret" type="number" value="3" step="0.5" min="0.5"></label>
-<button id="ini" style="background:#0ecb81;color:#000">VIGILAR</button><button id="fin">DETENER</button>
-</div>
-<div id="est">Detenido.</div>
-<table><thead><tr><th>Par</th><th>Lado</th><th>Cantidad</th><th>ROI</th><th>Estado</th></tr></thead><tbody id="filas"></tbody></table>
-<div id="log"></div>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;padding:8px;background:#0b0e11;color:#eaecef;font:13px system-ui,sans-serif}
+h1{font-size:15px;margin:2px 4px 8px;color:#f0b90b}
+#mosaico{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.p{background:#12161c;border:1px solid #2b3139;border-radius:8px;padding:8px;min-width:0}
+.hd{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}.hd b{margin-right:auto}
+input,select{background:#1e2329;color:#fff;border:1px solid #2b3139;border-radius:5px;padding:6px;font-size:13px}input{width:100px}
+canvas{width:100%;height:58vh;min-height:330px;display:block;background:#0b0e11;border-radius:6px}
+.inf{font-size:12px;line-height:1.6;margin:6px 2px;color:#b7bdc6}
+.top{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));align-content:start;gap:4px;list-style:none;padding:0;margin:6px 0 0;font:12px monospace}
+.top li{background:#1a1f26;border-radius:5px;padding:4px 6px;display:flex;justify-content:space-between;gap:6px}
+.bsl{color:#f6465d}.ssl{color:#0ecb81}.nota{font-size:11px;color:#707a8a;margin-top:6px}
+@media(min-width:900px){
+  .p{display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:auto auto auto 1fr;column-gap:10px}
+  .hd{grid-column:1/-1}
+  canvas{grid-column:1;grid-row:2/5;height:calc(100vh - 110px)}
+  .inf,.top,.nota{grid-column:2;margin-top:0}
+  .top{grid-template-columns:1fr;margin-bottom:8px}
+}
+</style>
+<style>
+/* ---- conexión con Binance (añadido) ---- */
+#botbar{background:#12161c;border:1px solid #2b3139;border-radius:8px;padding:8px;margin-bottom:8px}
+#botbar .br{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:end}
+#botbar b{color:#f0b90b;align-self:center;margin-right:4px}
+#botbar label{font-size:10px;color:#707a8a;display:flex;flex-direction:column;gap:2px}
+#botbar label.chk{flex-direction:row;align-items:center;gap:4px;font-size:12px;color:#eaecef;padding-bottom:6px}
+#botbar input[type=number]{width:72px}#botbar input[type=password]{width:120px}#botbar input[type=checkbox]{width:auto}
+#botbar button{background:#f0b90b;color:#0b0e11;font-weight:700;border:none;border-radius:5px;padding:7px 10px;cursor:pointer;font-size:12px}
+#botbar button:disabled{opacity:.4;cursor:default}
+#botbar button.real{background:#f6465d;color:#fff}#botbar button.gr{background:#2b3139;color:#eaecef}
+#bStatus{font:12px/1.5 monospace;margin-top:6px;color:#b7bdc6;word-break:break-word}
+#bLog{max-height:64px;overflow-y:auto;font:11px monospace;color:#0ecb81;margin-top:4px}
+#bLog div{border-bottom:1px solid #1e2329;padding:1px 0}
+@media(min-width:900px){canvas{height:calc(100vh - 250px)}}
+</style>
+</head><body>
+<h1>Mosaico · panel de liquidez</h1>
+<section id="botbar">
+ <div class="br">
+  <b>⚡ Entradas Binance</b>
+  <label>Margen USDT<input id="bMargin" type="number" value="1" min="0.01" step="0.01"></label>
+  <label>Apalanc. x<input id="bLev" type="number" value="10" min="1" max="125"></label>
+  <label>R:R mín.<input id="bRR" type="number" value="1" min="0" step="0.1"></label>
+  <label class="chk"><input id="bAuto" type="checkbox" checked>Entrada automática</label>
+  <label>API Key (solo REAL)<input id="bKey" type="password" autocomplete="off" title="Solo vive en esta pestaña; no se guarda."></label>
+  <label>API Secret<input id="bSec" type="password" autocomplete="off" title="Solo vive en esta pestaña; no se guarda."></label>
+  <label class="chk"><input id="bTest" type="checkbox">Testnet</label>
+  <button id="bSim">▶ SIMULACIÓN</button>
+  <button id="bReal" class="real">▶ REAL</button>
+  <button id="bStop" class="gr" disabled>■ DETENER</button>
+  <button id="bNow" class="gr" disabled>ENTRAR AHORA</button>
+  <button id="bClose" class="real" disabled>CERRAR POSICIÓN</button>
+ </div>
+ <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:6px 0">
+  <label style="font-size:12px"><input id="bCorte" type="checkbox" checked style="width:auto"> Cortar pérdida si el análisis se voltea</label>
+  <b id="bPnl" style="font:700 22px monospace">PnL: sin posición</b>
+  <label style="font-size:12px">Salir si no hay señal y el neto llega a <input id="bMin" type="number" value="0.01" step="0.005" min="0" style="width:75px"> USDT</label>
+ </div>
+ <div id="bStatus">Detenido. Elige SIMULACIÓN o REAL: el bot entrará cuando el panel dibuje su proyección (velas fantasma).</div>
+ <div id="bLog"></div>
+</section>
+<main id="mosaico"></main>
 <script>
-const $=id=>document.getElementById(id);
-let C=null,timer=null,ocupado=false,off=0;
-const avisos=new Set(),picos=new Map();
-const log=m=>$("log").textContent=new Date().toLocaleTimeString()+" "+m+"\n"+$("log").textContent.slice(0,4000);
+//#PURO
+const ema=(a,n)=>{let e=a[0];return a.map(x=>e+=(x-e)*2/(n+1));};
+const med=a=>{const s=[...a].sort((x,y)=>x-y);return s[s.length>>1]||0;};
+function analizar(k){
+ const n=k.length,h=k.map(x=>x.h),l=k.map(x=>x.l),c=k.map(x=>x.c),v=k.map(x=>x.v),p=c[n-1];
+ const tr=k.map((x,i)=>i?Math.max(x.h-x.l,Math.abs(x.h-c[i-1]),Math.abs(x.l-c[i-1])):x.h-x.l);
+ const atr=tr.slice(-14).reduce((a,b)=>a+b,0)/14||p*.001;
+ // ---- liquidez: swings (4 velas a cada lado); "barrido" cuando una vela posterior los supera ----
+ const all=[],NS=4;
+ for(let i=NS;i<n-NS;i++){
+  let eh=1,el=1;for(let j=i-NS;j<=i+NS;j++){if(j===i)continue;if(h[j]>=h[i])eh=0;if(l[j]<=l[i])el=0;}
+  if(eh){let sw=null;for(let j=i+1;j<n;j++)if(h[j]>h[i]){sw=j;break;}all.push({t:"BSL",p:h[i],i,sw});}
+  if(el){let sw=null;for(let j=i+1;j<n;j++)if(l[j]<l[i]){sw=j;break;}all.push({t:"SSL",p:l[i],i,sw});}
+ }
+ const act=all.filter(x=>x.sw===null);
+ act.forEach(x=>x.eq=act.some(y=>y!==x&&y.t===x.t&&Math.abs(y.p-x.p)<p*.001));      // máximos/mínimos iguales
+ const top=act.map(x=>({...x,d:Math.abs(x.p-p)})).sort((x,y)=>x.d-y.d).slice(0,10);   // las 10 más cercanas
+ const rotos=all.filter(x=>x.sw!==null&&x.sw>=n-70).sort((x,y)=>y.sw-x.sw).slice(0,8);
+ // ---- FVG (desequilibrios) y su mitigación; el volumen de la vela de desplazamiento los marca fuertes ----
+ const va=v.slice(-20).reduce((a,b)=>a+b,0)/20,fv=[];
+ for(let i=2;i<n;i++){
+  let z=null;
+  if(l[i]>h[i-2]&&l[i]-h[i-2]>=.25*atr)z={d:1,lo:h[i-2],hi:l[i]};
+  else if(h[i]<l[i-2]&&l[i-2]-h[i]>=.25*atr)z={d:-1,lo:h[i],hi:l[i-2]};
+  if(!z)continue;
+  z.i=i-2;z.fill=null;z.strong=v[i-1]>=1.5*va;
+  for(let j=i+1;j<n;j++)if(z.d>0?l[j]<=z.lo:h[j]>=z.hi){z.fill=j;break;}
+  fv.push(z);
+ }
+ const vis=fv.filter(z=>z.fill===null||z.fill>=n-40).sort((x,y)=>Math.abs((x.lo+x.hi)/2-p)-Math.abs((y.lo+y.hi)/2-p)).slice(0,14);
+ // ---- estructura (BOS / CHoCH) ----
+ let ph=null,pl=null,est=0,tipo="—";
+ for(let i=6;i<n;i++){const m=i-3;
+  if(h[m]===Math.max(...h.slice(m-3,i+1)))ph=h[m];
+  if(l[m]===Math.min(...l.slice(m-3,i+1)))pl=l[m];
+  if(ph!==null&&c[i]>ph){tipo=est<0?"CHoCH ▲":"BOS ▲";est=1;ph=null;}
+  if(pl!==null&&c[i]<pl){tipo=est>0?"CHoCH ▼":"BOS ▼";est=-1;pl=null;}
+ }
+ let g=0,b=0;for(let i=n-14;i<n;i++){const d=c[i]-c[i-1];d>0?g+=d:b-=d;}const rsi=b?100-100/(1+g/b):100;
+ const hh=Math.max(...h.slice(-100)),ll=Math.min(...l.slice(-100)),mid=(hh+ll)/2;        // equilibrio 50% del rango
+ // ---- proyección: 6 factores; solo se dibuja si hay acuerdo suficiente (2 o 3 velas) ----
+ const f={},e35=ema(c,35)[n-1];
+ f.EMA35=Math.abs(p-e35)>atr*.15?Math.sign(p-e35):0;
+ f.ESTR=est;
+ let pr=0,vs=0;for(let i=n-10;i<n;i++){pr+=(c[i]-k[i].o)/((h[i]-l[i])||1e-12)*v[i];vs+=v[i];}
+ f.VOL=Math.abs(pr/vs)>.15?Math.sign(pr):0;
+ f.RSI=rsi>55?1:rsi<45?-1:0;
+ const fb=vis.filter(z=>z.fill===null).map(z=>({d:z.d,x:Math.abs((z.lo+z.hi)/2-p)})).sort((x,y)=>x.x-y.x)[0];
+ f.FVG=fb?fb.d:0;
+ const bs=top.find(x=>x.t==="BSL"),ss=top.find(x=>x.t==="SSL");
+ f.LIQ=bs&&ss?(bs.d<ss.d*.8?1:ss.d<bs.d*.8?-1:0):(bs&&bs.d<atr*3?1:ss&&ss.d<atr*3?-1:0);   // con una sola liquidez cerca, solo cuenta si está a menos de 3 ATR
+ const vals=Object.values(f),S=vals.reduce((a,b)=>a+b,0)/vals.length,dir=Math.sign(S),nz=vals.filter(x=>x).length;
+ const agree=nz?vals.filter(x=>x===dir).length/nz:0,conf=dir?agree*Math.min(1,Math.abs(S)*1.6):0,nP=conf>=.75?3:conf>=.5?2:0;
+ const proy=[];let meta=null;
+ if(nP){
+  const obj=top.find(x=>x.t===(dir>0?"BSL":"SSL")&&(x.p-p)*dir>0);meta=obj?obj.p:p+dir*atr*1.5;
+  const tot=Math.min(Math.abs(meta-p),atr*.9*nP),w=[.45,.35,.2].slice(0,nP),sw=w.reduce((a,b)=>a+b,0);
+  const wu=med(k.slice(-30).map(x=>(x.h-Math.max(x.o,x.c))/atr)),wd=med(k.slice(-30).map(x=>(Math.min(x.o,x.c)-x.l)/atr));
+  let o=p;
+  w.forEach((wi,j)=>{const cc=o+dir*tot*wi/sw;let hi=Math.max(o,cc)+wu*atr,lo=Math.min(o,cc)-wd*atr;
+   if(j===nP-1&&obj&&Math.abs(meta-p)<=atr*.9*nP){dir>0?hi=Math.max(hi,meta+atr*.1):lo=Math.min(lo,meta-atr*.1);}   // barrido de la liquidez objetivo
+   proy.push({o,c:cc,h:hi,l:lo});o=cc;});
+ }
+ return{p,atr,top,rotos,fvg:vis,fvTotal:fv.length,est,tipo,rsi,mid,f,S,conf,dir,proy,meta};
+}
+//#FIN
+function panelLiquidez(host){
+ const TFS=["1m","3m","5m","15m","30m","1h","2h","4h","6h","8h","12h","1d","3d","1w"],S={par:"BTCUSDT",tf:"15m",k:[],A:null};
+ host.innerHTML=`<div class="hd"><b>💧 Panel de liquidez</b><input class="par" value="BTCUSDT" aria-label="Par"><select class="tf" aria-label="Temporalidad">${TFS.map(t=>`<option${t==="15m"?" selected":""}>${t}</option>`).join("")}</select></div><canvas></canvas><div class="inf"></div><ol class="top"></ol><div class="nota">Líneas: BSL (liquidez sobre máximos) y SSL (bajo mínimos); EQH/EQL = máximos/mínimos iguales. Las líneas y cajas se cortan cuando el precio las barre o las rellena. Las velas fantasma son una proyección orientativa por acuerdo de indicadores: no garantiza nada y se omite cuando no hay acuerdo.</div>`;
+ const q=s=>host.querySelector(s),cv=q("canvas"),inf=q(".inf"),fmt=x=>(+x.toPrecision(7)).toString();
+ async function cargar(){
+  try{
+   const r=await fetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${S.par}&interval=${S.tf}&limit=300`),j=await r.json();
+   if(!Array.isArray(j))throw Error(j.msg||"par inválido");
+   S.k=j.map(x=>({t:x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5]}));S.A=analizar(S.k);dibujar();lista();
+  }catch(e){inf.textContent="⚠ "+e.message+" (revisa la conexión o el par)";}
+ }
+ function lista(){
+  const A=S.A,sg=x=>x>0?"▲":x<0?"▼":"·";
+  q(".top").innerHTML=A.top.map((x,i)=>`<li><span class="${x.t.toLowerCase()}">${i+1}. ${x.eq?(x.t==="BSL"?"EQH":"EQL"):x.t}</span><span>${fmt(x.p)}</span><span>${x.p>A.p?"+":"-"}${(x.d/A.p*100).toFixed(2)}%</span></li>`).join("");
+  inf.innerHTML=`<b>${S.par}</b> ${fmt(A.p)} · ${A.tipo} · RSI ${A.rsi.toFixed(0)} · FVG sin romper ${A.fvg.filter(z=>z.fill===null).length}<br>Factores: ${Object.entries(A.f).map(([k,v])=>k+" "+sg(v)).join(" · ")}<br>`+
+   (A.proy.length?`Proyección <b>${A.proy.length} velas ${A.dir>0?"▲":"▼"}</b> · confianza ${(A.conf*100).toFixed(0)}% · objetivo ${fmt(A.meta)}`:`Sin proyección: los indicadores no están lo bastante de acuerdo (${(A.conf*100).toFixed(0)}%).`);
+ }
+ function dibujar(){
+  const A=S.A;if(!A)return;
+  const W=cv.clientWidth,H=cv.clientHeight,dp=devicePixelRatio||1;cv.width=W*dp;cv.height=H*dp;
+  const g=cv.getContext("2d");g.setTransform(dp,0,0,dp,0,0);
+  const k=S.k,n=k.length,VIS=110,i0=Math.max(0,n-VIS),R=84,dx=(W-R)/(VIS+4),pt=6,vh=H*.1,pb=18,ph=H-pt-pb-vh,X=i=>(i-i0+.5)*dx;
+  let lo=Math.min(...k.slice(i0).map(x=>x.l),...A.proy.map(x=>x.l)),hi=Math.max(...k.slice(i0).map(x=>x.h),...A.proy.map(x=>x.h));const sp=hi-lo;
+  A.top.forEach(x=>{if(x.p>hi&&x.p-hi<sp*.6)hi=x.p;if(x.p<lo&&lo-x.p<sp*.6)lo=x.p;});
+  const m=(hi-lo)*.05;hi+=m;lo-=m;const Y=p=>pt+(hi-p)/(hi-lo)*ph;
+  g.font="10px monospace";g.lineWidth=1;g.textBaseline="alphabetic";
+  for(let i=0;i<=4;i++){const p=lo+(hi-lo)*i/4,y=Y(p);g.strokeStyle="#161a1e";g.beginPath();g.moveTo(0,y);g.lineTo(W-R,y);g.stroke();g.fillStyle="#5a6270";g.fillText(fmt(p),W-R+4,y+3);}
+  // volumen
+  const mv=Math.max(...k.slice(i0).map(x=>x.v));
+  k.slice(i0).forEach((x,j)=>{g.fillStyle=x.c>=x.o?"rgba(14,203,129,.35)":"rgba(246,70,93,.35)";const bh=x.v/mv*vh;g.fillRect(X(i0+j)-dx*.35,H-pb-bh,dx*.7,bh);});
+  // FVG: cajas que se cortan al rellenarse
+  A.fvg.forEach(z=>{const x1=Math.max(0,X(z.i)),x2=z.fill!==null?X(z.fill):W-R;if(x2<0)return;
+   const y1=Y(z.hi),y2=Y(z.lo),mit=z.fill!==null,c=z.d>0?"14,203,129":"246,70,93";
+   g.fillStyle=`rgba(${c},${mit?.06:z.strong?.3:.17})`;g.fillRect(x1,y1,x2-x1,y2-y1);
+   g.strokeStyle=`rgba(${c},${mit?.4:.9})`;g.setLineDash(mit?[3,3]:[]);g.strokeRect(x1,y1,x2-x1,y2-y1);g.setLineDash([]);
+   if(!mit){g.fillStyle=`rgb(${c})`;g.fillText("FVG"+(z.strong?"+":""),x1+3,y1+10);}});
+  // liquidez: líneas que terminan donde fueron barridas
+  [...A.rotos,...A.top].forEach(x=>{const sw=x.sw!==null,x1=Math.max(0,X(x.i)),x2=sw?X(x.sw):W-R,y=Y(x.p);
+   if(x2<0)return;
+   if(y<pt||y>pt+ph){g.fillStyle=x.t==="BSL"?"#f6465d":"#0ecb81";g.fillText(`${y<pt?"▲":"▼"} ${x.t} ${fmt(x.p)} ${(x.d/A.p*100).toFixed(1)}%`,W-R-150,y<pt?pt+10:pt+ph-4);return;}
+   g.strokeStyle=sw?"#5a6270":x.t==="BSL"?"#f6465d":"#0ecb81";g.lineWidth=x.eq?2:1;g.setLineDash(sw?[2,3]:[6,4]);
+   g.beginPath();g.moveTo(x1,y);g.lineTo(x2,y);g.stroke();g.setLineDash([]);g.lineWidth=1;
+   g.fillStyle=g.strokeStyle;g.fillText(sw?"×":`${x.eq?(x.t==="BSL"?"EQH":"EQL"):x.t} ${fmt(x.p)}`,sw?x2-3:W-R+4,y+3);});
+  // equilibrio 50% (premium / discount)
+  g.strokeStyle="#f0b90b";g.setLineDash([1,4]);g.beginPath();g.moveTo(0,Y(A.mid));g.lineTo(W-R,Y(A.mid));g.stroke();g.setLineDash([]);g.fillStyle="#f0b90b";g.fillText("EQ 50%",4,Y(A.mid)-3);
+  // la paridad: línea de cierre (en lugar de velas)
+  g.strokeStyle="#eaecef";g.lineWidth=1.4;g.beginPath();k.slice(i0).forEach((x,j)=>{const px=X(i0+j),py=Y(x.c);j?g.lineTo(px,py):g.moveTo(px,py);});g.stroke();g.lineWidth=1;
+  const yp=Y(A.p);g.strokeStyle="#848e9c";g.setLineDash([2,3]);g.beginPath();g.moveTo(X(n-1),yp);g.lineTo(W-R,yp);g.stroke();g.setLineDash([]);
+  g.fillStyle="#eaecef";g.fillRect(W-R,yp-8,R-2,16);g.fillStyle="#0b0e11";g.fillText(fmt(A.p),W-R+4,yp+3);
+  // velas fantasma proyectadas
+  A.proy.forEach((c,j)=>{const x=X(n+j),up=c.c>=c.o,col=up?"#0ecb81":"#f6465d";
+   g.strokeStyle=col;g.setLineDash([3,2]);g.beginPath();g.moveTo(x,Y(c.h));g.lineTo(x,Y(c.l));g.stroke();
+   g.fillStyle=up?"rgba(14,203,129,.25)":"rgba(246,70,93,.25)";const t=Y(Math.max(c.o,c.c)),bh=Math.max(2,Math.abs(Y(c.o)-Y(c.c)));
+   g.fillRect(x-dx*.35,t,dx*.7,bh);g.strokeRect(x-dx*.35,t,dx*.7,bh);g.setLineDash([]);if(!j){g.fillStyle=col;g.fillText("proy.",x-12,Y(c.h)-4);}});
+  // hora
+  g.fillStyle="#5a6270";[i0,i0+((n-i0)>>1),n-1].forEach(i=>{const d=new Date(k[i].t);g.fillText(S.tf.match(/[dw]/)?d.toLocaleDateString([],{day:"2-digit",month:"2-digit"}):d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}),Math.min(X(i)-12,W-R-34),H-4);});
+ }
+ q(".par").onchange=e=>{let p=e.target.value.trim().toUpperCase().replace(/[\/\s]/g,"");if(!p.endsWith("USDT"))p+="USDT";S.par=p;e.target.value=p;cargar();};
+ q(".tf").onchange=e=>{S.tf=e.target.value;cargar();};
+ new ResizeObserver(dibujar).observe(cv);cargar();setInterval(()=>{if(!document.hidden)cargar();},4000);
+}
+const e1=document.createElement("section");e1.className="p";document.getElementById("mosaico").appendChild(e1);panelLiquidez(e1);
+</script>
+<script>
+/* =====================================================================
+   CONECTIVIDAD CON BINANCE (añadido). No modifica el análisis del panel:
+   solo lee lo que `analizar` ya calcula (dirección, objetivo, liquidez, ATR).
+   Entrada  = cuando el panel dibuja su proyección (A.dir y A.proy).
+   TP       = A.meta (objetivo de liquidez del panel).
+   SL       = liquidez opuesta más cercana ±0.25 ATR (o 1.5 ATR si no hay).
+   ===================================================================== */
+(function(){
+ const $=id=>document.getElementById(id);
+ const PROD='https://fapi.binance.com',TEST='https://testnet.binancefuture.com',FEE=0.0005;
+ const st={mode:null,base:PROD,key:'',sec:'',off:0,hedge:false,pos:null,busy:false,lastSig:'',ult:null,info:{},stats:{n:0,w:0,net:0}};
+ const fm=x=>(+x.toPrecision(7)).toString();
+ const dec=s=>(String(s).split('.')[1]||'').replace(/0+$/,'').length;
+ const rq=(x,s)=>(Math.floor(x/+s+1e-9)*+s).toFixed(dec(s));
+ const rp=(x,s)=>(Math.round(x/+s)*+s).toFixed(dec(s));
+ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+ function log(m){const d=document.createElement('div');d.textContent=new Date().toLocaleTimeString()+'  '+m;const l=$('bLog');l.prepend(d);while(l.children.length>150)l.lastChild.remove();}
 
-async function req(metodo,ruta,p={}){
- const q=new URLSearchParams(p);q.set("timestamp",Date.now()+off);q.set("recvWindow",10000);
- const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(C.sec),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
- const h=await crypto.subtle.sign("HMAC",k,new TextEncoder().encode(q.toString()));
- q.set("signature",[...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,"0")).join(""));
- const r=await fetch(C.red+ruta+"?"+q,{method:metodo,headers:{"X-MBX-APIKEY":C.key}}),j=await r.json();
- if(r.status===429||r.status===418){parar();log("Binance limitó las consultas: vigilante detenido.");}
- if(!r.ok)throw Error(j.msg||r.status);return j;
-}
-// quita los TP/SL que quedaron de la posición ya cerrada
-async function limpiar(sym,ps){
- const salida=ps==="LONG"?"SELL":"BUY",es=o=>o.positionSide===ps&&o.side===salida;
- try{for(const o of await req("GET","/fapi/v1/openOrders",{symbol:sym}))if(es(o))await req("DELETE","/fapi/v1/order",{symbol:sym,orderId:o.orderId});
-  for(const o of await req("GET","/fapi/v1/openAlgoOrders",{symbol:sym}))if(es(o))await req("DELETE","/fapi/v1/algoOrder",{algoId:o.algoId});
- }catch(e){log("Revisa órdenes sobrantes en "+sym+": "+e.message);}
-}
-async function revisar(){
- if(ocupado)return;ocupado=true;
- try{
-  const pos=(await req("GET","/fapi/v2/positionRisk")).filter(p=>Number(p.positionAmt)!==0&&p.positionSide!=="BOTH");
-  const filas=[];
-  for(const p of pos.filter(x=>!C.pares.length||C.pares.includes(x.symbol))){
-   const d=p.positionSide==="LONG"?1:-1,entrada=+p.entryPrice,mov=(+p.markPrice-entrada)*d/entrada*100,roi=mov*p.leverage;
-   const perdida=Math.max(0,-(C.medir==="roi"?roi:mov)),clave=p.symbol+p.positionSide+p.entryPrice;
-   const pico=Math.max(roi,picos.get(clave)??roi);picos.set(clave,pico);
-   const armado=pico>=Math.max(C.act,p.leverage*.1+C.ret),tp=armado&&pico-roi>=C.ret;   // nunca se arma por debajo de las comisiones
-   let estado=armado?`TP activo: máximo ${pico.toFixed(1)}%, cierra en ${(pico-C.ret).toFixed(1)}%`:`Vigilada: pierde ${perdida.toFixed(2)}% de ${C.pct}%`;
-   if(perdida>=C.pct||tp){
-    if(C.accion==="avisar"){if(!avisos.has(clave)){avisos.add(clave);log(`AVISO: ${p.symbol} ${p.positionSide} ${tp?"retrocedió desde "+pico.toFixed(1)+"%":"pierde "+perdida.toFixed(2)+"%"} (no cierro).`);}}
-    else{
-     try{
-     await req("POST","/fapi/v1/order",{symbol:p.symbol,side:d>0?"SELL":"BUY",positionSide:p.positionSide,type:"MARKET",quantity:String(Math.abs(+p.positionAmt))});
-     log(`CERRADA ${p.symbol} ${p.positionSide} a mercado por ${tp?"TP dinámico (máximo "+pico.toFixed(1)+"%)":"pérdida"} | ROI aprox ${roi.toFixed(2)}%`);picos.delete(clave);
-     await limpiar(p.symbol,p.positionSide);estado="Cerrada";
-     }catch(e){estado="❌ "+e.message;log(`NO pude cerrar ${p.symbol} ${p.positionSide}: ${e.message}`);}
-    }
-   }
-   filas.push(`<tr><td>${p.symbol}</td><td style="color:${d>0?"#0ecb81":"#f6465d"}">${p.positionSide}</td><td>${Math.abs(+p.positionAmt)}</td><td>${roi.toFixed(2)}%</td><td>${estado}</td></tr>`);
+ // ---------- API firmada ----------
+ async function hmac(s){
+  const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(st.sec),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const b=await crypto.subtle.sign('HMAC',k,new TextEncoder().encode(s));
+  return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+ }
+ async function api(method,path,params={},signed=true){
+  const p=new URLSearchParams(params);
+  if(signed){p.set('timestamp',Date.now()+st.off);p.set('recvWindow',10000);p.set('signature',await hmac(p.toString()));}
+  const r=await fetch(st.base+path+'?'+p,{method,headers:signed?{'X-MBX-APIKEY':st.key}:{}});
+  const j=await r.json().catch(()=>({}));
+  if(r.status===418||r.status===429){
+   st.mode=null;render();
+   const t=/until (\d+)/.exec(j.msg||'');
+   throw new Error('Binance bloqueó tu IP por exceso de consultas'+(t?' hasta las '+new Date(+t[1]).toLocaleTimeString():'')+'. Bot desarmado: revisa si quedó alguna posición y no reintentes antes de esa hora.');
   }
-  $("filas").innerHTML=filas.join("")||"<tr><td colspan=5>Sin posiciones abiertas.</td></tr>";
-  if(timer)$("est").textContent="Vigilando · última lectura "+new Date().toLocaleTimeString();
- }catch(e){$("est").textContent="❌ "+e.message+" (sin vigilancia en esta lectura)";}
- finally{ocupado=false;}
-}
-function parar(){clearInterval(timer);timer=null;$("est").textContent="Detenido.";}
-$("ini").onclick=async()=>{
- parar();
- C={key:$("key").value.trim(),sec:$("sec").value.trim(),red:$("red").value,accion:$("accion").value,pct:+$("pct").value,medir:$("medir").value,act:+$("act").value,ret:+$("ret").value,pares:$("par").value.toUpperCase().replace(/\//g,"").split(/[,\s]+/).filter(Boolean).map(s=>s.endsWith("USDT")?s:s+"USDT")};
- if(!C.key||!C.sec||!(C.pct>0))return log("Pon las claves y un porcentaje válido.");
- if(C.accion==="cerrar"&&!confirm(`Cerraré a mercado cualquier posición de ${C.pares.join(", ")||"TODOS los pares"} que pierda ${C.pct}% de ${C.medir==="roi"?"ROI":"precio"}, o que ganando retroceda ${C.ret}% de ROI desde su máximo. ¿Continuar?`))return;
- try{off=(await (await fetch(C.red+"/fapi/v1/time")).json()).serverTime-Date.now();}catch(e){return log("Sin conexión con Binance.");}
- picos.clear();timer=setInterval(revisar,1000);revisar();
-};
-$("fin").onclick=parar;
-</script></body></html>
+  if(!r.ok)throw new Error(j.msg||('HTTP '+r.status));
+  return j;
+ }
+ async function loadInfo(sym){
+  const key=st.base+sym;if(st.info[key])return st.info[key];
+  const s=(await api('GET','/fapi/v1/exchangeInfo',{},false)).symbols.find(x=>x.symbol===sym);
+  if(!s)throw new Error('Esa moneda no existe en Futuros USDT-M.');
+  const f=n=>s.filters.find(x=>x.filterType===n)||{};
+  return st.info[key]={tick:f('PRICE_FILTER').tickSize,step:f('LOT_SIZE').stepSize,minQty:f('LOT_SIZE').minQty,minNot:+(f('MIN_NOTIONAL').notional||5)};
+ }
+ const book=async sym=>{const b=await api('GET','/fapi/v1/ticker/bookTicker',{symbol:sym},false);return{bid:+b.bidPrice,ask:+b.askPrice};};
+ const ps=d=>st.hedge?{positionSide:d>0?'LONG':'SHORT'}:{};
+ async function algo(sym,d,type,price){
+  const r=await api('POST','/fapi/v1/algoOrder',{algoType:'CONDITIONAL',symbol:sym,side:d>0?'SELL':'BUY',type,triggerPrice:price,closePosition:'true',...ps(d)});
+  return r.algoId;
+ }
+ async function cancelAll(sym){
+  try{await api('DELETE','/fapi/v1/algoOpenOrders',{symbol:sym});}catch(e){}
+  try{await api('DELETE','/fapi/v1/allOpenOrders',{symbol:sym});}catch(e){}
+ }
+ async function getPos(sym,d){
+  const r=await api('GET','/fapi/v2/positionRisk',{symbol:sym});
+  const p=st.hedge?r.find(x=>x.positionSide===(d>0?'LONG':'SHORT')):r.find(x=>+x.positionAmt!==0);
+  return p&&+p.positionAmt!==0?p:null;
+ }
+ async function closeMkt(sym,d,qty){
+  await api('POST','/fapi/v1/order',{symbol:sym,side:d>0?'SELL':'BUY',type:'MARKET',quantity:qty,...(st.hedge?ps(d):{reduceOnly:'true'})});
+  await cancelAll(sym);
+ }
+ async function report(P){                                   // resultado real: PnL realizado − comisiones
+  await sleep(1200);
+  const tr=await api('GET','/fapi/v1/userTrades',{symbol:P.sym,startTime:P.t0-3000,limit:1000});
+  let net=0;tr.forEach(x=>{net+=+x.realizedPnl-(x.commissionAsset==='USDT'?+x.commission:+x.quoteQty*FEE);});
+  return net;
+ }
+
+ // ---------- niveles a partir de las mediciones del panel ----------
+ function levels(A,d){
+  const p=A.p,atr=A.atr,tp=A.meta;let sl;
+  if(d>0){const s=A.top.filter(x=>x.t==='SSL'&&x.p<p).sort((a,b)=>b.p-a.p)[0];sl=s?s.p-.25*atr:p-1.5*atr;}
+  else{const s=A.top.filter(x=>x.t==='BSL'&&x.p>p).sort((a,b)=>a.p-b.p)[0];sl=s?s.p+.25*atr:p+1.5*atr;}
+  return{tp,sl};
+ }
+ const signal=u=>{const A=u.A;return A&&A.dir&&A.proy&&A.proy.length?{dir:A.dir,sig:u.k[u.k.length-1].t+':'+A.dir}:null;};
+
+ // ---------- entrada ----------
+ async function enter(u,s){
+  const{A,sym,k}=u,d=s.dir,margin=+$('bMargin').value,lev=Math.round(+$('bLev').value),rrMin=+$('bRR').value||0,lado=d>0?'LONG':'SHORT';
+  if(!(margin>0)||!(lev>=1&&lev<=125))return log('Revisa el margen y el apalancamiento (1 a 125).');
+  const info=await loadInfo(sym),bk=await book(sym),px=d>0?bk.ask:bk.bid,{tp,sl}=levels(A,d);
+  const risk=(px-sl)*d,reward=(tp-px)*d;
+  if(!(risk>0))return log(`Entrada omitida: el precio ya pasó el SL (${fm(sl)}).`);
+  if(!(reward>0))return log(`Entrada omitida: el precio ya alcanzó el objetivo (${fm(tp)}).`);
+  if(reward/risk<rrMin)return log(`Entrada omitida: R:R ${(reward/risk).toFixed(2)} menor que ${rrMin}.`);
+  if(risk/px*lev>=.85)return log(`Entrada omitida: el SL está a ${(risk/px*100).toFixed(2)}% y con ${lev}x queda casi en la liquidación.`);
+  const qty=rq(margin*lev/px,info.step);
+  if(+qty<+info.minQty||+qty*px<info.minNot)return log(`Margen muy bajo: Binance exige al menos ${info.minNot} USDT de tamaño (cantidad ${qty} ≈ ${(qty*px).toFixed(2)}).`);
+  const slp=rp(sl,info.tick),tpp=rp(tp,info.tick);
+  st.lastSig=s.sig;
+  if(st.mode==='sim'){
+   st.pos={sim:true,sym,dir:d,qty:+qty,entry:px,sl:+slp,tp:+tpp,t0:Date.now(),candleT:k[k.length-1].t,lev,margin};
+   return log(`[SIM] ABRE ${lado} ${sym} qty ${qty} @ ${fm(px)} | SL ${slp} | TP ${tpp} | R:R ${(reward/risk).toFixed(2)}`);
+  }
+  const bal=(await api('GET','/fapi/v2/balance')).find(x=>x.asset==='USDT');
+  if(margin>+bal.availableBalance)return log('El margen es mayor que tu saldo disponible.');
+  if(await getPos(sym,1)||await getPos(sym,-1))return log('Ya hay una posición abierta en esta moneda; no entro.');
+  await api('POST','/fapi/v1/leverage',{symbol:sym,leverage:lev});
+  try{await api('POST','/fapi/v1/marginType',{symbol:sym,marginType:'CROSSED'});}catch(e){}
+  const o=await api('POST','/fapi/v1/order',{symbol:sym,side:d>0?'BUY':'SELL',type:'MARKET',quantity:qty,newOrderRespType:'RESULT',...ps(d)});
+  const entry=+o.avgPrice||px;
+  log(`ABRE ${lado} ${sym} qty ${qty} @ ${fm(entry)}`);
+  let slId,tpId=null;
+  try{slId=await algo(sym,d,'STOP_MARKET',slp);}
+  catch(e){log('No pude poner el SL ('+e.message+'). Cierro la posición por seguridad.');await closeMkt(sym,d,qty);return;}
+  try{tpId=await algo(sym,d,'TAKE_PROFIT_MARKET',tpp);}catch(e){log('No pude poner el TP: '+e.message+' (el SL sigue activo).');}
+  st.pos={sim:false,sym,dir:d,qty:+qty,entry,sl:+slp,tp:+tpp,t0:Date.now(),slId,tpId,lev,margin};
+ }
+
+ // ---------- seguimiento y cierre ----------
+ function record(net,txt){
+  st.stats.n++;if(net>0)st.stats.w++;st.stats.net+=net;st.pos=null;
+  log(`CERRADA (${txt}) · neto ${net>=0?'+':''}${net.toFixed(4)} USDT · acumulado ${st.stats.net.toFixed(4)} (${st.stats.w}/${st.stats.n})`);
+ }
+ function closeSim(exit,why){
+  const P=st.pos,net=P.dir*(exit-P.entry)*P.qty-(P.entry+exit)*P.qty*FEE;
+  record(net,why+' @ '+fm(exit));
+ }
+ async function manage(u){
+  const P=st.pos;
+  const price=u.sym===P.sym?u.A.p:(await book(P.sym)).bid;P.last=price;
+  if(P.sim){
+   let hit=null;
+   if(u.sym===P.sym)for(const c of u.k){if(c.t<=P.candleT)continue;
+    const sh=P.dir>0?c.l<=P.sl:c.h>=P.sl,th=P.dir>0?c.h>=P.tp:c.l<=P.tp;
+    if(sh){hit='SL';break;}if(th){hit='TP';break;}}
+   if(!hit){if((price-P.sl)*P.dir<=0)hit='SL';else if((P.tp-price)*P.dir<=0)hit='TP';}
+   if(hit)closeSim(hit==='SL'?P.sl:P.tp,hit);
+  }else if(!(await getPos(P.sym,P.dir))){
+   await cancelAll(P.sym);
+   let net=0;try{net=await report(P);}catch(e){log('No pude leer el resultado: '+e.message);}
+   record(net,'SL/TP en Binance');
+  }
+ }
+ async function closeNow(){
+  const P=st.pos;if(!P)return log('No hay posición abierta.');
+  if(P.sim){const bk=await book(P.sym);return closeSim(P.dir>0?bk.bid:bk.ask,'manual');}
+  const live=await getPos(P.sym,P.dir),info=await loadInfo(P.sym);
+  if(live)await closeMkt(P.sym,P.dir,Math.abs(+live.positionAmt).toFixed(dec(info.step)));else await cancelAll(P.sym);
+  let net=0;try{net=await report(P);}catch(e){}
+  record(net,'manual');
+ }
+
+ // ---------- ciclo: se dispara con cada análisis del panel ----------
+ async function tick(){
+  const u=st.ult;if(!u)return;
+  if(st.pos)await manage(u);
+  else if(st.mode&&$('bAuto').checked){const s=signal(u);if(s&&s.sig!==st.lastSig)await enter(u,s);}
+  render();
+ }
+ function onAnalysis(k,A){
+  setTimeout(()=>{                                           // `lista()` ya escribió el símbolo analizado
+   const b=document.querySelector('.inf b');
+   st.ult={k,A,sym:b?b.textContent.trim():document.querySelector('.par').value};
+   if((st.mode||st.pos)&&!st.busy){st.busy=true;tick().catch(e=>log('Error: '+e.message)).finally(()=>{st.busy=false;});}
+   else render();
+  },0);
+ }
+ const orig=window.analizar;
+ window.analizar=function(k){const A=orig.apply(this,arguments);try{onAnalysis(k,A);}catch(e){console.error(e);}return A;};
+
+// ---------- PnL en vivo y salida con ganancia ----------
+ let contra=0,visto=null;
+ async function vivo(){
+  const el=$('bPnl'),P=st.pos;
+  if(!P){el.textContent='PnL: sin posición';el.style.color='';return;}
+  if(st.busy)return;st.busy=true;
+  try{
+   const bk=await book(P.sym),px=P.dir>0?bk.bid:bk.ask;          // precio al que se saldría
+   if(st.pos!==P)return;
+   const net=P.dir*(px-P.entry)*P.qty-(P.entry+px)*P.qty*FEE;   // ya descuenta las DOS comisiones
+   el.textContent=`PnL neto ${P.sym}: ${net>=0?'+':''}${net.toFixed(4)} USDT (${(net/(P.entry*P.qty/P.lev)*100).toFixed(1)}% del margen)`;
+   el.style.color=net>=0?'#0ecb81':'#f6465d';
+   const min=+$('bMin').value,u=st.ult;
+   // ¿el análisis del panel está en contra? (proyección contraria, o estructura y puntaje en contra)
+   if($('bCorte').checked&&net<0&&u&&u.sym===P.sym&&u!==visto){
+    visto=u;const A=u.A,s=signal(u),d=P.dir;
+    const mal=(s&&s.dir===-d)||(A.est===-d&&A.S*d<0);
+    contra=mal?contra+1:0;
+    if(contra>=2){                       // confirmado en dos lecturas seguidas (unos 8 s)
+     contra=0;log(`El análisis se volteó: corto la pérdida en ${net.toFixed(4)} USDT.`);
+     st.lastSig=u.k[u.k.length-1].t+':'+(-d);     // no girar en esta misma vela
+     await closeNow();render();return;
+    }
+   }else if(net>=0)contra=0;
+   if(min>0&&net>=min&&u&&u.sym===P.sym){
+    const s=signal(u);
+    if(!s||s.dir!==P.dir){log(`Sin señal a favor y neto +${net.toFixed(4)}: salgo.`);await closeNow();render();}
+   }
+  }catch(e){log('Error PnL: '+e.message);}
+  finally{st.busy=false;}
+ }
+ setInterval(vivo,1000);
+
+ // ---------- interfaz ----------
+ function render(){
+  const P=st.pos,u=st.ult,s=st.stats,sg=u?signal(u):null;
+  let t=(st.mode?`ARMADO: ${st.mode==='sim'?'SIMULACIÓN':'REAL'+($('bTest').checked?' (testnet)':'')}${$('bAuto').checked?' · automático':' · manual'}`:'DETENIDO');
+  if(P){const price=P.last||(u&&u.A.p),roi=P.dir*(price-P.entry)/P.entry*P.lev*100;
+   t+=` | EN POSICIÓN ${P.dir>0?'LONG':'SHORT'} ${P.sym} @ ${fm(P.entry)} | SL ${fm(P.sl)} | TP ${fm(P.tp)} | ROI ${roi.toFixed(1)}%`;}
+  else if(u)t+=` | ${u.sym}: ${sg?'proyección '+(sg.dir>0?'▲ LONG':'▼ SHORT')+' lista':'sin proyección'}`;
+  if(s.n)t+=` | cerradas ${s.n} · ganadas ${s.w} · neto ${s.net.toFixed(4)} USDT`;
+  $('bStatus').textContent=t;
+  $('bStop').disabled=!st.mode;$('bClose').disabled=!P;$('bNow').disabled=!(st.mode&&!P&&sg);
+  $('bSim').disabled=!!P||st.mode==='sim';$('bReal').disabled=!!P||st.mode==='real';
+ }
+ $('bSim').onclick=()=>{st.base=PROD;st.mode='sim';st.hedge=false;log('Armado en SIMULACIÓN: sigo las proyecciones del panel con precios en vivo.');render();if(st.ult)tick().catch(e=>log('Error: '+e.message));};
+ $('bReal').onclick=async()=>{
+  const key=$('bKey').value.trim(),sec=$('bSec').value.trim(),test=$('bTest').checked;
+  if(!key||!sec)return alert('Escribe tu API Key y tu Secret.');
+  const m=+$('bMargin').value,l=Math.round(+$('bLev').value);
+  if(!test&&!confirm(`DINERO REAL\nMargen ${m} USDT x${l}\nEl bot abrirá posiciones solo cuando el panel dibuje su proyección.\n\n¿Armar?`))return;
+  try{
+   st.key=key;st.sec=sec;st.base=test?TEST:PROD;
+   st.off=(await api('GET','/fapi/v1/time',{},false)).serverTime-Date.now();
+   st.hedge=String((await api('GET','/fapi/v1/positionSide/dual')).dualSidePosition)==='true';
+   const u=(await api('GET','/fapi/v2/balance')).find(x=>x.asset==='USDT');
+   log(`Conectado${test?' (testnet)':''}. USDT disponible ${(+u.availableBalance).toFixed(2)} · modo cobertura (Hedge): ${st.hedge?'sí':'no'}`);
+   st.mode='real';render();if(st.ult)tick().catch(e=>log('Error: '+e.message));
+  }catch(e){st.mode=null;log('No pude conectar: '+e.message+(e.message==='Failed to fetch'?' (revisa internet o si el navegador bloquea Binance)':''));render();}
+ };
+ $('bStop').onclick=()=>{st.mode=null;log('Detenido: no abro más entradas.'+(st.pos?(st.pos.sim?' La posición simulada sigue en seguimiento.':' La posición sigue abierta con su SL/TP en Binance.'):''));render();};
+ $('bNow').onclick=async()=>{const s=st.ult&&signal(st.ult);if(s&&st.mode&&!st.pos){try{await enter(st.ult,s);}catch(e){log('Error: '+e.message);}render();}};
+ $('bClose').onclick=async()=>{try{await closeNow();}catch(e){log('Error al cerrar: '+e.message);}render();};
+ $('bAuto').onchange=render;
+ window.__botMosaico={st,inject:u=>{st.ult=u;return tick();}};      // gancho de pruebas
+})();
+</script>
+</body></html>
