@@ -20,49 +20,9 @@ canvas{width:100%;height:58vh;min-height:330px;display:block;background:#0b0e11;
   .inf,.top,.nota{grid-column:2;margin-top:0}
   .top{grid-template-columns:1fr;margin-bottom:8px}
 }
-</style>
-<style>
-/* ---- conexión con Binance (añadido) ---- */
-#botbar{background:#12161c;border:1px solid #2b3139;border-radius:8px;padding:8px;margin-bottom:8px}
-#botbar .br{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:end}
-#botbar b{color:#f0b90b;align-self:center;margin-right:4px}
-#botbar label{font-size:10px;color:#707a8a;display:flex;flex-direction:column;gap:2px}
-#botbar label.chk{flex-direction:row;align-items:center;gap:4px;font-size:12px;color:#eaecef;padding-bottom:6px}
-#botbar input[type=number]{width:72px}#botbar input[type=password]{width:120px}#botbar input[type=checkbox]{width:auto}
-#botbar button{background:#f0b90b;color:#0b0e11;font-weight:700;border:none;border-radius:5px;padding:7px 10px;cursor:pointer;font-size:12px}
-#botbar button:disabled{opacity:.4;cursor:default}
-#botbar button.real{background:#f6465d;color:#fff}#botbar button.gr{background:#2b3139;color:#eaecef}
-#bStatus{font:12px/1.5 monospace;margin-top:6px;color:#b7bdc6;word-break:break-word}
-#bLog{max-height:64px;overflow-y:auto;font:11px monospace;color:#0ecb81;margin-top:4px}
-#bLog div{border-bottom:1px solid #1e2329;padding:1px 0}
-@media(min-width:900px){canvas{height:calc(100vh - 250px)}}
-</style>
+</style><style>.bot{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}.bot button{background:#1e2329;color:#fff;border:1px solid #f0b90b;border-radius:5px;padding:7px 10px;font-weight:700;cursor:pointer}#estado{width:100%;font:12px monospace;color:#f0b90b}</style>
 </head><body>
 <h1>Mosaico · panel de liquidez</h1>
-<section id="botbar">
- <div class="br">
-  <b>⚡ Entradas Binance</b>
-  <label>Margen USDT<input id="bMargin" type="number" value="1" min="0.01" step="0.01"></label>
-  <label>Apalanc. x<input id="bLev" type="number" value="10" min="1" max="125"></label>
-  <label>R:R mín.<input id="bRR" type="number" value="1" min="0" step="0.1"></label>
-  <label class="chk"><input id="bAuto" type="checkbox" checked>Entrada automática</label>
-  <label>API Key (solo REAL)<input id="bKey" type="password" autocomplete="off" title="Solo vive en esta pestaña; no se guarda."></label>
-  <label>API Secret<input id="bSec" type="password" autocomplete="off" title="Solo vive en esta pestaña; no se guarda."></label>
-  <label class="chk"><input id="bTest" type="checkbox">Testnet</label>
-  <button id="bSim">▶ SIMULACIÓN</button>
-  <button id="bReal" class="real">▶ REAL</button>
-  <button id="bStop" class="gr" disabled>■ DETENER</button>
-  <button id="bNow" class="gr" disabled>ENTRAR AHORA</button>
-  <button id="bClose" class="real" disabled>CERRAR POSICIÓN</button>
- </div>
- <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:6px 0">
-  <label style="font-size:12px"><input id="bCorte" type="checkbox" checked style="width:auto"> Cortar pérdida si el análisis se voltea</label>
-  <b id="bPnl" style="font:700 22px monospace">PnL: sin posición</b>
-  <label style="font-size:12px">Salir si no hay señal y el neto llega a <input id="bMin" type="number" value="0.01" step="0.005" min="0" style="width:75px"> USDT</label>
- </div>
- <div id="bStatus">Detenido. Elige SIMULACIÓN o REAL: el bot entrará cuando el panel dibuje su proyección (velas fantasma).</div>
- <div id="bLog"></div>
-</section>
 <main id="mosaico"></main>
 <script>
 //#PURO
@@ -193,237 +153,106 @@ function panelLiquidez(host){
  new ResizeObserver(dibujar).observe(cv);cargar();setInterval(()=>{if(!document.hidden)cargar();},4000);
 }
 const e1=document.createElement("section");e1.className="p";document.getElementById("mosaico").appendChild(e1);panelLiquidez(e1);
-</script>
-<script>
-/* =====================================================================
-   CONECTIVIDAD CON BINANCE (añadido). No modifica el análisis del panel:
-   solo lee lo que `analizar` ya calcula (dirección, objetivo, liquidez, ATR).
-   Entrada  = cuando el panel dibuja su proyección (A.dir y A.proy).
-   TP       = A.meta (objetivo de liquidez del panel).
-   SL       = liquidez opuesta más cercana ±0.25 ATR (o 1.5 ATR si no hay).
-   ===================================================================== */
-(function(){
- const $=id=>document.getElementById(id);
- const PROD='https://fapi.binance.com',TEST='https://testnet.binancefuture.com',FEE=0.0005;
- const st={mode:null,base:PROD,key:'',sec:'',off:0,hedge:false,pos:null,busy:false,lastSig:'',ult:null,info:{},stats:{n:0,w:0,net:0}};
- const fm=x=>(+x.toPrecision(7)).toString();
- const dec=s=>(String(s).split('.')[1]||'').replace(/0+$/,'').length;
- const rq=(x,s)=>(Math.floor(x/+s+1e-9)*+s).toFixed(dec(s));
- const rp=(x,s)=>(Math.round(x/+s)*+s).toFixed(dec(s));
- const sleep=ms=>new Promise(r=>setTimeout(r,ms));
- function log(m){const d=document.createElement('div');d.textContent=new Date().toLocaleTimeString()+'  '+m;const l=$('bLog');l.prepend(d);while(l.children.length>150)l.lastChild.remove();}
+</script><script>
+// ===== Conexión con Binance (no modifica el análisis: solo usa analizar()) =====
+(()=>{
+ const barra=document.createElement("div");barra.className="bot";
+ barra.innerHTML=`<select id="modo"><option value="sim">SIMULACIÓN</option><option value="real">REAL</option></select>
+  <label>Margen USDT <input id="margen" type="number" value="0.5" step="0.01"></label><label>Apal. <input id="lev" type="number" value="10"></label>
+  <input id="key" type="password" placeholder="API Key" autocomplete="off"><input id="sec" type="password" placeholder="API Secret" autocomplete="off">
+  <button id="entrar">ENTRAR SEGÚN SEÑAL</button><button id="auto">AUTO: OFF</button><button id="cerrar">CERRAR POSICIÓN</button><div id="estado">Sin posición.</div>`;
+ document.getElementById("mosaico").before(barra);
+ const $=id=>document.getElementById(id),API="https://fapi.binance.com";
+ let pos=JSON.parse(localStorage.getItem("mos_pos")||"null"),auto=false,ocupado=false,neto=0,ultima="",off=0;
+ const guardar=()=>localStorage.setItem("mos_pos",JSON.stringify(pos&&pos.real?pos:null));
+ const decir=t=>$("estado").textContent=`${new Date().toLocaleTimeString()} · ${t} · neto ≈ ${neto.toFixed(4)} USDT`;
+ const par=()=>document.querySelector(".par").value.trim().toUpperCase();
 
- // ---------- API firmada ----------
- async function hmac(s){
-  const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(st.sec),{name:'HMAC',hash:'SHA-256'},false,['sign']);
-  const b=await crypto.subtle.sign('HMAC',k,new TextEncoder().encode(s));
-  return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+ async function pub(ruta){const r=await fetch(API+ruta),j=await r.json();if(!r.ok)throw Error(j.msg);return j;}
+ async function api(metodo,ruta,p={}){
+  const key=$("key").value.trim(),sec=$("sec").value.trim();if(!key||!sec)throw Error("Faltan las claves API");
+  off=(await pub("/fapi/v1/time")).serverTime-Date.now();
+  const q=new URLSearchParams({...p,recvWindow:10000,timestamp:Date.now()+off});
+  const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(sec),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  q.set("signature",[...new Uint8Array(await crypto.subtle.sign("HMAC",k,new TextEncoder().encode(q.toString())))].map(x=>x.toString(16).padStart(2,"0")).join(""));
+  const r=await fetch(API+ruta+"?"+q,{method:metodo,headers:{"X-MBX-APIKEY":key}}),j=await r.json();
+  if(!r.ok)throw Error(j.msg||r.status);return j;
  }
- async function api(method,path,params={},signed=true){
-  const p=new URLSearchParams(params);
-  if(signed){p.set('timestamp',Date.now()+st.off);p.set('recvWindow',10000);p.set('signature',await hmac(p.toString()));}
-  const r=await fetch(st.base+path+'?'+p,{method,headers:signed?{'X-MBX-APIKEY':st.key}:{}});
-  const j=await r.json().catch(()=>({}));
-  if(r.status===418||r.status===429){
-   st.mode=null;render();
-   const t=/until (\d+)/.exec(j.msg||'');
-   throw new Error('Binance bloqueó tu IP por exceso de consultas'+(t?' hasta las '+new Date(+t[1]).toLocaleTimeString():'')+'. Bot desarmado: revisa si quedó alguna posición y no reintentes antes de esa hora.');
-  }
-  if(!r.ok)throw new Error(j.msg||('HTTP '+r.status));
-  return j;
- }
- async function loadInfo(sym){
-  const key=st.base+sym;if(st.info[key])return st.info[key];
-  const s=(await api('GET','/fapi/v1/exchangeInfo',{},false)).symbols.find(x=>x.symbol===sym);
-  if(!s)throw new Error('Esa moneda no existe en Futuros USDT-M.');
-  const f=n=>s.filters.find(x=>x.filterType===n)||{};
-  return st.info[key]={tick:f('PRICE_FILTER').tickSize,step:f('LOT_SIZE').stepSize,minQty:f('LOT_SIZE').minQty,minNot:+(f('MIN_NOTIONAL').notional||5)};
- }
- const book=async sym=>{const b=await api('GET','/fapi/v1/ticker/bookTicker',{symbol:sym},false);return{bid:+b.bidPrice,ask:+b.askPrice};};
- const ps=d=>st.hedge?{positionSide:d>0?'LONG':'SHORT'}:{};
- async function algo(sym,d,type,price){
-  const r=await api('POST','/fapi/v1/algoOrder',{algoType:'CONDITIONAL',symbol:sym,side:d>0?'SELL':'BUY',type,triggerPrice:price,closePosition:'true',...ps(d)});
-  return r.algoId;
- }
- async function cancelAll(sym){
-  try{await api('DELETE','/fapi/v1/algoOpenOrders',{symbol:sym});}catch(e){}
-  try{await api('DELETE','/fapi/v1/allOpenOrders',{symbol:sym});}catch(e){}
- }
- async function getPos(sym,d){
-  const r=await api('GET','/fapi/v2/positionRisk',{symbol:sym});
-  const p=st.hedge?r.find(x=>x.positionSide===(d>0?'LONG':'SHORT')):r.find(x=>+x.positionAmt!==0);
-  return p&&+p.positionAmt!==0?p:null;
- }
- async function closeMkt(sym,d,qty){
-  await api('POST','/fapi/v1/order',{symbol:sym,side:d>0?'SELL':'BUY',type:'MARKET',quantity:qty,...(st.hedge?ps(d):{reduceOnly:'true'})});
-  await cancelAll(sym);
- }
- async function report(P){                                   // resultado real: PnL realizado − comisiones
-  await sleep(1200);
-  const tr=await api('GET','/fapi/v1/userTrades',{symbol:P.sym,startTime:P.t0-3000,limit:1000});
-  let net=0;tr.forEach(x=>{net+=+x.realizedPnl-(x.commissionAsset==='USDT'?+x.commission:+x.quoteQty*FEE);});
-  return net;
- }
+ const dec=s=>(String(s).split(".")[1]||"").replace(/0+$/,"").length;
+ const red=(x,paso,f=Math.round)=>(f(x/paso+(f===Math.ceil?-1e-9:0))*paso).toFixed(dec(paso));
 
- // ---------- niveles a partir de las mediciones del panel ----------
- function levels(A,d){
-  const p=A.p,atr=A.atr,tp=A.meta;let sl;
-  if(d>0){const s=A.top.filter(x=>x.t==='SSL'&&x.p<p).sort((a,b)=>b.p-a.p)[0];sl=s?s.p-.25*atr:p-1.5*atr;}
-  else{const s=A.top.filter(x=>x.t==='BSL'&&x.p>p).sort((a,b)=>a.p-b.p)[0];sl=s?s.p+.25*atr:p+1.5*atr;}
-  return{tp,sl};
+ async function senal(sym){           // las mismas mediciones que dibuja el panel
+  const tf=document.querySelector(".tf").value,j=await pub(`/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=300`);
+  const A=analizar(j.map(x=>({t:x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5]})));
+  return{A,id:sym+tf+j.at(-1)[0]};
  }
- const signal=u=>{const A=u.A;return A&&A.dir&&A.proy&&A.proy.length?{dir:A.dir,sig:u.k[u.k.length-1].t+':'+A.dir}:null;};
-
- // ---------- entrada ----------
- async function enter(u,s){
-  const{A,sym,k}=u,d=s.dir,margin=+$('bMargin').value,lev=Math.round(+$('bLev').value),rrMin=+$('bRR').value||0,lado=d>0?'LONG':'SHORT';
-  if(!(margin>0)||!(lev>=1&&lev<=125))return log('Revisa el margen y el apalancamiento (1 a 125).');
-  const info=await loadInfo(sym),bk=await book(sym),px=d>0?bk.ask:bk.bid,{tp,sl}=levels(A,d);
-  const risk=(px-sl)*d,reward=(tp-px)*d;
-  if(!(risk>0))return log(`Entrada omitida: el precio ya pasó el SL (${fm(sl)}).`);
-  if(!(reward>0))return log(`Entrada omitida: el precio ya alcanzó el objetivo (${fm(tp)}).`);
-  if(reward/risk<rrMin)return log(`Entrada omitida: R:R ${(reward/risk).toFixed(2)} menor que ${rrMin}.`);
-  if(risk/px*lev>=.85)return log(`Entrada omitida: el SL está a ${(risk/px*100).toFixed(2)}% y con ${lev}x queda casi en la liquidación.`);
-  const qty=rq(margin*lev/px,info.step);
-  if(+qty<+info.minQty||+qty*px<info.minNot)return log(`Margen muy bajo: Binance exige al menos ${info.minNot} USDT de tamaño (cantidad ${qty} ≈ ${(qty*px).toFixed(2)}).`);
-  const slp=rp(sl,info.tick),tpp=rp(tp,info.tick);
-  st.lastSig=s.sig;
-  if(st.mode==='sim'){
-   st.pos={sim:true,sym,dir:d,qty:+qty,entry:px,sl:+slp,tp:+tpp,t0:Date.now(),candleT:k[k.length-1].t,lev,margin};
-   return log(`[SIM] ABRE ${lado} ${sym} qty ${qty} @ ${fm(px)} | SL ${slp} | TP ${tpp} | R:R ${(reward/risk).toFixed(2)}`);
-  }
-  const bal=(await api('GET','/fapi/v2/balance')).find(x=>x.asset==='USDT');
-  if(margin>+bal.availableBalance)return log('El margen es mayor que tu saldo disponible.');
-  if(await getPos(sym,1)||await getPos(sym,-1))return log('Ya hay una posición abierta en esta moneda; no entro.');
-  await api('POST','/fapi/v1/leverage',{symbol:sym,leverage:lev});
-  try{await api('POST','/fapi/v1/marginType',{symbol:sym,marginType:'CROSSED'});}catch(e){}
-  const o=await api('POST','/fapi/v1/order',{symbol:sym,side:d>0?'BUY':'SELL',type:'MARKET',quantity:qty,newOrderRespType:'RESULT',...ps(d)});
-  const entry=+o.avgPrice||px;
-  log(`ABRE ${lado} ${sym} qty ${qty} @ ${fm(entry)}`);
-  let slId,tpId=null;
-  try{slId=await algo(sym,d,'STOP_MARKET',slp);}
-  catch(e){log('No pude poner el SL ('+e.message+'). Cierro la posición por seguridad.');await closeMkt(sym,d,qty);return;}
-  try{tpId=await algo(sym,d,'TAKE_PROFIT_MARKET',tpp);}catch(e){log('No pude poner el TP: '+e.message+' (el SL sigue activo).');}
-  st.pos={sim:false,sym,dir:d,qty:+qty,entry,sl:+slp,tp:+tpp,t0:Date.now(),slId,tpId,lev,margin};
- }
-
- // ---------- seguimiento y cierre ----------
- function record(net,txt){
-  st.stats.n++;if(net>0)st.stats.w++;st.stats.net+=net;st.pos=null;
-  log(`CERRADA (${txt}) · neto ${net>=0?'+':''}${net.toFixed(4)} USDT · acumulado ${st.stats.net.toFixed(4)} (${st.stats.w}/${st.stats.n})`);
- }
- function closeSim(exit,why){
-  const P=st.pos,net=P.dir*(exit-P.entry)*P.qty-(P.entry+exit)*P.qty*FEE;
-  record(net,why+' @ '+fm(exit));
- }
- async function manage(u){
-  const P=st.pos;
-  const price=u.sym===P.sym?u.A.p:(await book(P.sym)).bid;P.last=price;
-  if(P.sim){
-   let hit=null;
-   if(u.sym===P.sym)for(const c of u.k){if(c.t<=P.candleT)continue;
-    const sh=P.dir>0?c.l<=P.sl:c.h>=P.sl,th=P.dir>0?c.h>=P.tp:c.l<=P.tp;
-    if(sh){hit='SL';break;}if(th){hit='TP';break;}}
-   if(!hit){if((price-P.sl)*P.dir<=0)hit='SL';else if((P.tp-price)*P.dir<=0)hit='TP';}
-   if(hit)closeSim(hit==='SL'?P.sl:P.tp,hit);
-  }else if(!(await getPos(P.sym,P.dir))){
-   await cancelAll(P.sym);
-   let net=0;try{net=await report(P);}catch(e){log('No pude leer el resultado: '+e.message);}
-   record(net,'SL/TP en Binance');
-  }
- }
- async function closeNow(){
-  const P=st.pos;if(!P)return log('No hay posición abierta.');
-  if(P.sim){const bk=await book(P.sym);return closeSim(P.dir>0?bk.bid:bk.ask,'manual');}
-  const live=await getPos(P.sym,P.dir),info=await loadInfo(P.sym);
-  if(live)await closeMkt(P.sym,P.dir,Math.abs(+live.positionAmt).toFixed(dec(info.step)));else await cancelAll(P.sym);
-  let net=0;try{net=await report(P);}catch(e){}
-  record(net,'manual');
- }
-
- // ---------- ciclo: se dispara con cada análisis del panel ----------
- async function tick(){
-  const u=st.ult;if(!u)return;
-  if(st.pos)await manage(u);
-  else if(st.mode&&$('bAuto').checked){const s=signal(u);if(s&&s.sig!==st.lastSig)await enter(u,s);}
-  render();
- }
- function onAnalysis(k,A){
-  setTimeout(()=>{                                           // `lista()` ya escribió el símbolo analizado
-   const b=document.querySelector('.inf b');
-   st.ult={k,A,sym:b?b.textContent.trim():document.querySelector('.par').value};
-   if((st.mode||st.pos)&&!st.busy){st.busy=true;tick().catch(e=>log('Error: '+e.message)).finally(()=>{st.busy=false;});}
-   else render();
-  },0);
- }
- const orig=window.analizar;
- window.analizar=function(k){const A=orig.apply(this,arguments);try{onAnalysis(k,A);}catch(e){console.error(e);}return A;};
-
-// ---------- PnL en vivo y salida con ganancia ----------
- let contra=0,visto=null;
- async function vivo(){
-  const el=$('bPnl'),P=st.pos;
-  if(!P){el.textContent='PnL: sin posición';el.style.color='';return;}
-  if(st.busy)return;st.busy=true;
+ async function entrar(manual){
+  if(pos)return manual&&decir("Ya hay una posición abierta");
+  const sym=par(),real=$("modo").value==="real",{A,id}=await senal(sym);
+  if(!A.proy.length)return decir(`Sin señal en ${sym}: no hay acuerdo (${(A.conf*100).toFixed(0)}%)`);
+  if(!manual&&id===ultima)return;
+  const d=A.dir,lev=+$("lev").value,margen=+$("margen").value,p=A.p,tp=A.meta;
+  // SL: detrás de la liquidez contraria más cercana, antes de la liquidación
+  const liq=A.top.find(x=>x.t===(d>0?"SSL":"BSL")&&(p-x.p)*d>A.atr*.5);
+  const lejos=liq?Math.abs(p-liq.p)+A.atr*.1:A.atr*1.5,sl=p-d*Math.min(lejos,p*.8/lev);
+  if((tp-p)*d<=p*.0015)return decir("Señal omitida: el objetivo no cubre las comisiones");
+  const info=(await pub("/fapi/v1/exchangeInfo")).symbols.find(x=>x.symbol===sym),f=n=>info.filters.find(x=>x.filterType===n);
+  const tick=f("PRICE_FILTER").tickSize,lote=f("MARKET_LOT_SIZE"),min=+f("MIN_NOTIONAL").notional;
+  if(margen*lev<min)return decir(`${sym} exige ${min} USDT de posición: pon margen ${(min*1.05/lev).toFixed(2)} o más`);
+  const q=red(Math.max(margen*lev/p,min*1.02/p,+lote.minQty),lote.stepSize,Math.ceil);
+  const texto=`${d>0?"LONG":"SHORT"} ${sym} ${q} ≈ ${p} | SL ${red(sl,tick)} | TP ${red(tp,tick)}`;
+  if(manual&&!confirm(`${real?"DINERO REAL":"Simulación"}\n${texto}\n¿Entrar a mercado?`))return;
+  ultima=id;
+  if(!real){pos={sym,d,q:+q,e:p,sl,tp,real};return decir("SIM abierta: "+texto);}
+  if((await api("GET","/fapi/v2/positionRisk",{symbol:sym})).some(x=>+x.positionAmt))return decir("Ya tienes posición en "+sym+" en Binance");
+  const hedge=(await api("GET","/fapi/v1/positionSide/dual")).dualSidePosition,ps=hedge?{positionSide:d>0?"LONG":"SHORT"}:{};
+  try{await api("POST","/fapi/v1/marginType",{symbol:sym,marginType:"CROSSED"});}catch(e){if(!/No need/.test(e.message))throw e;}
+  await api("POST","/fapi/v1/leverage",{symbol:sym,leverage:lev});
+  const o=await api("POST","/fapi/v1/order",{symbol:sym,side:d>0?"BUY":"SELL",type:"MARKET",quantity:q,newOrderRespType:"RESULT",...ps});
+  pos={sym,d,q:o.executedQty||q,e:+o.avgPrice||p,sl,tp,real,ps,ids:[]};guardar();
   try{
-   const bk=await book(P.sym),px=P.dir>0?bk.bid:bk.ask;          // precio al que se saldría
-   if(st.pos!==P)return;
-   const net=P.dir*(px-P.entry)*P.qty-(P.entry+px)*P.qty*FEE;   // ya descuenta las DOS comisiones
-   el.textContent=`PnL neto ${P.sym}: ${net>=0?'+':''}${net.toFixed(4)} USDT (${(net/(P.entry*P.qty/P.lev)*100).toFixed(1)}% del margen)`;
-   el.style.color=net>=0?'#0ecb81':'#f6465d';
-   const min=+$('bMin').value,u=st.ult;
-   // ¿el análisis del panel está en contra? (proyección contraria, o estructura y puntaje en contra)
-   if($('bCorte').checked&&net<0&&u&&u.sym===P.sym&&u!==visto){
-    visto=u;const A=u.A,s=signal(u),d=P.dir;
-    const mal=(s&&s.dir===-d)||(A.est===-d&&A.S*d<0);
-    contra=mal?contra+1:0;
-    if(contra>=2){                       // confirmado en dos lecturas seguidas (unos 8 s)
-     contra=0;log(`El análisis se volteó: corto la pérdida en ${net.toFixed(4)} USDT.`);
-     st.lastSig=u.k[u.k.length-1].t+':'+(-d);     // no girar en esta misma vela
-     await closeNow();render();return;
-    }
-   }else if(net>=0)contra=0;
-   if(min>0&&net>=min&&u&&u.sym===P.sym){
-    const s=signal(u);
-    if(!s||s.dir!==P.dir){log(`Sin señal a favor y neto +${net.toFixed(4)}: salgo.`);await closeNow();render();}
+   for(const [type,precio] of [["STOP_MARKET",sl],["TAKE_PROFIT_MARKET",tp]]){
+    pos.ids.push((await api("POST","/fapi/v1/algoOrder",{algoType:"CONDITIONAL",symbol:sym,side:d>0?"SELL":"BUY",type,triggerPrice:red(precio,tick),closePosition:"true",...ps})).algoId);guardar();
    }
-  }catch(e){log('Error PnL: '+e.message);}
-  finally{st.busy=false;}
+  }catch(e){await cerrar();return decir("No pude poner SL/TP ("+e.message+"): posición cerrada");}
+  decir("ABIERTA: "+texto);
  }
- setInterval(vivo,1000);
-
- // ---------- interfaz ----------
- function render(){
-  const P=st.pos,u=st.ult,s=st.stats,sg=u?signal(u):null;
-  let t=(st.mode?`ARMADO: ${st.mode==='sim'?'SIMULACIÓN':'REAL'+($('bTest').checked?' (testnet)':'')}${$('bAuto').checked?' · automático':' · manual'}`:'DETENIDO');
-  if(P){const price=P.last||(u&&u.A.p),roi=P.dir*(price-P.entry)/P.entry*P.lev*100;
-   t+=` | EN POSICIÓN ${P.dir>0?'LONG':'SHORT'} ${P.sym} @ ${fm(P.entry)} | SL ${fm(P.sl)} | TP ${fm(P.tp)} | ROI ${roi.toFixed(1)}%`;}
-  else if(u)t+=` | ${u.sym}: ${sg?'proyección '+(sg.dir>0?'▲ LONG':'▼ SHORT')+' lista':'sin proyección'}`;
-  if(s.n)t+=` | cerradas ${s.n} · ganadas ${s.w} · neto ${s.net.toFixed(4)} USDT`;
-  $('bStatus').textContent=t;
-  $('bStop').disabled=!st.mode;$('bClose').disabled=!P;$('bNow').disabled=!(st.mode&&!P&&sg);
-  $('bSim').disabled=!!P||st.mode==='sim';$('bReal').disabled=!!P||st.mode==='real';
+ async function quitar(){for(const algoId of pos.ids||[])try{await api("DELETE","/fapi/v1/algoOrder",{algoId});}catch(e){}}
+ function terminar(salida,motivo){
+  const n=(salida-pos.e)*pos.q*pos.d-.0005*pos.q*(pos.e+salida);neto+=n;
+  const t=`${motivo} ${pos.sym} ≈ ${salida} | ${n>=0?"+":""}${n.toFixed(4)}`;pos=null;guardar();decir(t);
  }
- $('bSim').onclick=()=>{st.base=PROD;st.mode='sim';st.hedge=false;log('Armado en SIMULACIÓN: sigo las proyecciones del panel con precios en vivo.');render();if(st.ult)tick().catch(e=>log('Error: '+e.message));};
- $('bReal').onclick=async()=>{
-  const key=$('bKey').value.trim(),sec=$('bSec').value.trim(),test=$('bTest').checked;
-  if(!key||!sec)return alert('Escribe tu API Key y tu Secret.');
-  const m=+$('bMargin').value,l=Math.round(+$('bLev').value);
-  if(!test&&!confirm(`DINERO REAL\nMargen ${m} USDT x${l}\nEl bot abrirá posiciones solo cuando el panel dibuje su proyección.\n\n¿Armar?`))return;
-  try{
-   st.key=key;st.sec=sec;st.base=test?TEST:PROD;
-   st.off=(await api('GET','/fapi/v1/time',{},false)).serverTime-Date.now();
-   st.hedge=String((await api('GET','/fapi/v1/positionSide/dual')).dualSidePosition)==='true';
-   const u=(await api('GET','/fapi/v2/balance')).find(x=>x.asset==='USDT');
-   log(`Conectado${test?' (testnet)':''}. USDT disponible ${(+u.availableBalance).toFixed(2)} · modo cobertura (Hedge): ${st.hedge?'sí':'no'}`);
-   st.mode='real';render();if(st.ult)tick().catch(e=>log('Error: '+e.message));
-  }catch(e){st.mode=null;log('No pude conectar: '+e.message+(e.message==='Failed to fetch'?' (revisa internet o si el navegador bloquea Binance)':''));render();}
+ async function cerrar(){
+  if(!pos)return decir("No hay posición");
+  let p=+(await pub("/fapi/v1/ticker/price?symbol="+pos.sym)).price;
+  if(pos.real){
+   const hay=(await api("GET","/fapi/v2/positionRisk",{symbol:pos.sym})).find(x=>+x.positionAmt&&(!pos.ps.positionSide||x.positionSide===pos.ps.positionSide));
+   if(hay){const o=await api("POST","/fapi/v1/order",{symbol:pos.sym,side:pos.d>0?"SELL":"BUY",type:"MARKET",quantity:String(Math.abs(+hay.positionAmt)),newOrderRespType:"RESULT",...pos.ps,...(pos.ps.positionSide?{}:{reduceOnly:"true"})});p=+o.avgPrice||p;}
+   await quitar();
+  }
+  terminar(p,"Cerrada");
+ }
+ async function vigilar(){
+  if(!pos)return auto&&entrar(false);
+  const p=+(await pub("/fapi/v1/ticker/price?symbol="+pos.sym)).price;
+  if(!pos.real){
+   if((p-pos.sl)*pos.d<=0)return terminar(pos.sl,"SIM SL");
+   if((p-pos.tp)*pos.d>=0)return terminar(pos.tp,"SIM TP");
+  }else{
+   const hay=(await api("GET","/fapi/v2/positionRisk",{symbol:pos.sym})).some(x=>+x.positionAmt&&(!pos.ps.positionSide||x.positionSide===pos.ps.positionSide));
+   if(!hay){await quitar();return terminar(p,"Cerrada en Binance (precio aprox.)");}
+  }
+  decir(`${pos.real?"REAL":"SIM"} ${pos.d>0?"LONG":"SHORT"} ${pos.sym} @ ${pos.e} | precio ${p}`);
+ }
+ const seguro=async fn=>{if(ocupado)return;ocupado=true;try{await fn();}catch(e){decir("❌ "+e.message);}finally{ocupado=false;}};
+ $("entrar").onclick=()=>seguro(()=>entrar(true));
+ $("cerrar").onclick=()=>{if(confirm("¿Cerrar la posición a mercado?"))seguro(cerrar);};
+ $("auto").onclick=()=>{
+  if(!auto&&$("modo").value==="real"&&!confirm("AUTO con DINERO REAL: entrará solo cada vez que haya señal. ¿Activar?"))return;
+  auto=!auto;$("auto").textContent="AUTO: "+(auto?"ON":"OFF");
  };
- $('bStop').onclick=()=>{st.mode=null;log('Detenido: no abro más entradas.'+(st.pos?(st.pos.sim?' La posición simulada sigue en seguimiento.':' La posición sigue abierta con su SL/TP en Binance.'):''));render();};
- $('bNow').onclick=async()=>{const s=st.ult&&signal(st.ult);if(s&&st.mode&&!st.pos){try{await enter(st.ult,s);}catch(e){log('Error: '+e.message);}render();}};
- $('bClose').onclick=async()=>{try{await closeNow();}catch(e){log('Error al cerrar: '+e.message);}render();};
- $('bAuto').onchange=render;
- window.__botMosaico={st,inject:u=>{st.ult=u;return tick();}};      // gancho de pruebas
+ $("modo").onchange=()=>{auto=false;$("auto").textContent="AUTO: OFF";};
+ setInterval(()=>seguro(vigilar),4000);
 })();
 </script>
 </body></html>
